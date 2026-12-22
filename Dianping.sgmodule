@@ -5,31 +5,30 @@
 #!icon=https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/dc/f3/c5/dcf3c59c-ad17-7bea-5972-ccd8a164deb9/AppIcon-0-0-1x_U007epad-0-1-0-sRGB-85-220.jpeg/512x512bb.jpg
 #!arguments=home_hide_feed:true,hide_tab_city:false,hide_tab_hottopic:true,hide_tab_nearby:true,hide_tab_follow:true,my_hide_wallet_row:true
 #!arguments-desc=布尔参数：true 开启对应净化，false 关闭对应净化。
-#!requirement=CORE_VERSION>=20
 
 [Rule]
 AND,((DOMAIN,mapi.dianping.com),(PROTOCOL,QUIC)),REJECT
 
 [URL Rewrite]
-^https?:\\/\\/mapi\\.dianping\\.com\\/mapi\\/operating\\/loadsplashconfig\\.bin - reject
+^https?:\/\/mapi\.dianping\.com\/mapi\/operating\/loadsplashconfig\.bin - reject
 
 [Script]
-dp-home-tabs = type=http-response,pattern=^https?:\\/\\/mapi\\.dianping\\.com\\/mapi\\/dphomepage\\/homeframe\\.bin,script-path=https://raw.githubusercontent.com/li1537373843/dazong/main/Dianping-Home.js,requires-body=true,binary-body-mode=true,timeout=30,engine=webview,argument="[{{{hide_tab_city}}},{{{hide_tab_hottopic}}},{{{hide_tab_nearby}}},{{{hide_tab_follow}}}]"
-dp-home-modules = type=http-response,pattern=^https?:\\/\\/mapi\\.dianping\\.com\\/mapi\\/dphomepage\\/indexmodules\\.bin,script-path=https://raw.githubusercontent.com/li1537373843/dazong/main/Dianping-Home.js,requires-body=true,binary-body-mode=true,timeout=30,engine=webview
-dp-home-operations = type=http-response,pattern=^https?:\\/\\/mapi\\.dianping\\.com\\/mapi\\/dphomepage\\/operationcomponents\\.bin,script-path=https://raw.githubusercontent.com/li1537373843/dazong/main/Dianping-Home.js,requires-body=true,binary-body-mode=true,timeout=30,engine=webview
-dp-my-grid-v2 = type=http-response,pattern=^https?:\\/\\/mapi\\.dianping\\.com\\/mapi\\/mytabfeedpromotev2\\.bin,script-path=https://raw.githubusercontent.com/li1537373843/dazong/main/Dianping-Home.js,requires-body=true,binary-body-mode=true,timeout=30,engine=webview
-dp-my-grid = type=http-response,pattern=^https?:\\/\\/mapi\\.dianping\\.com\\/mapi\\/mytabfeedpromote\\.bin,script-path=https://raw.githubusercontent.com/li1537373843/dazong/main/Dianping-Home.js,requires-body=true,binary-body-mode=true,timeout=30,engine=webview
-dp-my-elements-v2 = type=http-response,pattern=^https?:\\/\\/mapi\\.dianping\\.com\\/mapi\\/getmytabelementsv2\\.bin,script-path=https://raw.githubusercontent.com/li1537373843/dazong/main/Dianping-Home.js,requires-body=true,binary-body-mode=true,timeout=30,engine=webview,argument="{{{my_hide_wallet_row}}}"
-dp-my-elements-v3 = type=http-response,pattern=^https?:\\/\\/mapi\\.dianping\\.com\\/mapi\\/getmytabelementsv3\\.bin,script-path=https://raw.githubusercontent.com/li1537373843/dazong/main/Dianping-Home.js,requires-body=true,binary-body-mode=true,timeout=30,engine=webview,argument="{{{my_hide_wallet_row}}}"
-dp-my-elements = type=http-response,pattern=^https?:\\/\\/mapi\\.dianping\\.com\\/mapi\\/getmytabelements\\.bin,script-path=https://raw.githubusercontent.com/li1537373843/dazong/main/Dianping-Home.js,requires-body=true,binary-body-mode=true,timeout=30,engine=webview,argument="{{{my_hide_wallet_row}}}"
-dp-life-artist = type=http-response,pattern=^https?:\\/\\/mapi\\.dianping\\.com\\/mapi\\/noble\\/mytablifeartistcard\\.bin,script-path=https://raw.githubusercontent.com/li1537373843/dazong/main/Dianping-Home.js,requires-body=true,binary-body-mode=true,timeout=30,engine=webview
-dp-user-footprint = type=http-response,pattern=^https?:\\/\\/mapi\\.dianping\\.com\\/mapi\\/user\\.bin,script-path=https://raw.githubusercontent.com/li1537373843/dazong/main/Dianping-Home.js,requires-body=true,binary-body-mode=true,timeout=30,engine=webview
-dp-halo = type=http-response,pattern=^https?:\\/\\/mapi\\.dianping\\.com\\/mapi\\/halo\\/halo\\.newparam,script-path=https://raw.githubusercontent.com/li1537373843/dazong/main/Dianping-Halo.js,requires-body=true,timeout=10
-dp-search-index = type=http-response,pattern=^https?:\\/\\/mapi\\.dianping\\.com\\/mapi\\/searchindexprompt\\.bin,script-path=https://raw.githubusercontent.com/li1537373843/dazong/main/Dianping-Search.js,requires-body=true,binary-body-mode=true,timeout=30,engine=webview
-dp-search-hot = type=http-response,pattern=^https?:\\/\\/mapi\\.dianping\\.com\\/mapi\\/hotsuggest\\.bin,script-path=https://raw.githubusercontent.com/li1537373843/dazong/main/Dianping-Search.js,requires-body=true,binary-body-mode=true,timeout=30,engine=webview
-dp-search-direct = type=http-response,pattern=^https?:\\/\\/mapi\\.dianping\\.com\\/mapi\\/searchdirectsuggest\\.bin,script-path=https://raw.githubusercontent.com/li1537373843/dazong/main/Dianping-Search.js,requires-body=true,binary-body-mode=true,timeout=30,engine=webview
-dp-feed-index = type=http-response,pattern=^https?:\\/\\/mapi\\.dianping\\.com\\/mapi\\/guesslike\\/indexfeeds\\.bin,script-path=https://raw.githubusercontent.com/li1537373843/dazong/main/Dianping-Feed.js,requires-body=true,binary-body-mode=true,timeout=15,engine=webview,argument="{{{home_hide_feed}}}"
-dp-feed-oversea = type=http-response,pattern=^https?:\\/\\/mapi\\.dianping\\.com\\/mapi\\/guesslike\\/overseafeeds\\.bin,script-path=https://raw.githubusercontent.com/li1537373843/dazong/main/Dianping-Feed.js,requires-body=true,binary-body-mode=true,timeout=15,engine=webview,argument="{{{home_hide_feed}}}"
+dp-home-tabs = type=http-response,pattern=^https?:\/\/mapi\.dianping\.com\/mapi\/dphomepage\/homeframe\.bin,script-path=https://raw.githubusercontent.com/li1537373843/dazong/main/Dianping-Home.js,requires-body=true,binary-body-mode=true,timeout=30,engine=webview,argument="[{{{hide_tab_city}}},{{{hide_tab_hottopic}}},{{{hide_tab_nearby}}},{{{hide_tab_follow}}}]"
+dp-home-modules = type=http-response,pattern=^https?:\/\/mapi\.dianping\.com\/mapi\/dphomepage\/indexmodules\.bin,script-path=https://raw.githubusercontent.com/li1537373843/dazong/main/Dianping-Home.js,requires-body=true,binary-body-mode=true,timeout=30,engine=webview
+dp-home-operations = type=http-response,pattern=^https?:\/\/mapi\.dianping\.com\/mapi\/dphomepage\/operationcomponents\.bin,script-path=https://raw.githubusercontent.com/li1537373843/dazong/main/Dianping-Home.js,requires-body=true,binary-body-mode=true,timeout=30,engine=webview
+dp-my-grid-v2 = type=http-response,pattern=^https?:\/\/mapi\.dianping\.com\/mapi\/mytabfeedpromotev2\.bin,script-path=https://raw.githubusercontent.com/li1537373843/dazong/main/Dianping-Home.js,requires-body=true,binary-body-mode=true,timeout=30,engine=webview
+dp-my-grid = type=http-response,pattern=^https?:\/\/mapi\.dianping\.com\/mapi\/mytabfeedpromote\.bin,script-path=https://raw.githubusercontent.com/li1537373843/dazong/main/Dianping-Home.js,requires-body=true,binary-body-mode=true,timeout=30,engine=webview
+dp-my-elements-v2 = type=http-response,pattern=^https?:\/\/mapi\.dianping\.com\/mapi\/getmytabelementsv2\.bin,script-path=https://raw.githubusercontent.com/li1537373843/dazong/main/Dianping-Home.js,requires-body=true,binary-body-mode=true,timeout=30,engine=webview,argument="{{{my_hide_wallet_row}}}"
+dp-my-elements-v3 = type=http-response,pattern=^https?:\/\/mapi\.dianping\.com\/mapi\/getmytabelementsv3\.bin,script-path=https://raw.githubusercontent.com/li1537373843/dazong/main/Dianping-Home.js,requires-body=true,binary-body-mode=true,timeout=30,engine=webview,argument="{{{my_hide_wallet_row}}}"
+dp-my-elements = type=http-response,pattern=^https?:\/\/mapi\.dianping\.com\/mapi\/getmytabelements\.bin,script-path=https://raw.githubusercontent.com/li1537373843/dazong/main/Dianping-Home.js,requires-body=true,binary-body-mode=true,timeout=30,engine=webview,argument="{{{my_hide_wallet_row}}}"
+dp-life-artist = type=http-response,pattern=^https?:\/\/mapi\.dianping\.com\/mapi\/noble\/mytablifeartistcard\.bin,script-path=https://raw.githubusercontent.com/li1537373843/dazong/main/Dianping-Home.js,requires-body=true,binary-body-mode=true,timeout=30,engine=webview
+dp-user-footprint = type=http-response,pattern=^https?:\/\/mapi\.dianping\.com\/mapi\/user\.bin,script-path=https://raw.githubusercontent.com/li1537373843/dazong/main/Dianping-Home.js,requires-body=true,binary-body-mode=true,timeout=30,engine=webview
+dp-halo = type=http-response,pattern=^https?:\/\/mapi\.dianping\.com\/mapi\/halo\/halo\.newparam,script-path=https://raw.githubusercontent.com/li1537373843/dazong/main/Dianping-Halo.js,requires-body=true,timeout=10
+dp-search-index = type=http-response,pattern=^https?:\/\/mapi\.dianping\.com\/mapi\/searchindexprompt\.bin,script-path=https://raw.githubusercontent.com/li1537373843/dazong/main/Dianping-Search.js,requires-body=true,binary-body-mode=true,timeout=30,engine=webview
+dp-search-hot = type=http-response,pattern=^https?:\/\/mapi\.dianping\.com\/mapi\/hotsuggest\.bin,script-path=https://raw.githubusercontent.com/li1537373843/dazong/main/Dianping-Search.js,requires-body=true,binary-body-mode=true,timeout=30,engine=webview
+dp-search-direct = type=http-response,pattern=^https?:\/\/mapi\.dianping\.com\/mapi\/searchdirectsuggest\.bin,script-path=https://raw.githubusercontent.com/li1537373843/dazong/main/Dianping-Search.js,requires-body=true,binary-body-mode=true,timeout=30,engine=webview
+dp-feed-index = type=http-response,pattern=^https?:\/\/mapi\.dianping\.com\/mapi\/guesslike\/indexfeeds\.bin,script-path=https://raw.githubusercontent.com/li1537373843/dazong/main/Dianping-Feed.js,requires-body=true,binary-body-mode=true,timeout=15,engine=webview,argument="{{{home_hide_feed}}}"
+dp-feed-oversea = type=http-response,pattern=^https?:\/\/mapi\.dianping\.com\/mapi\/guesslike\/overseafeeds\.bin,script-path=https://raw.githubusercontent.com/li1537373843/dazong/main/Dianping-Feed.js,requires-body=true,binary-body-mode=true,timeout=15,engine=webview,argument="{{{home_hide_feed}}}"
 
 [MITM]
 hostname = %APPEND% mapi.dianping.com
