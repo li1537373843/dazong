@@ -1,0 +1,18 @@
+#!name=网上国网（修正版）
+#!desc=修正端口匹配，兼容网址不带显式端口的请求；拦截强制更新及指定缓存/信息接口
+#!author=ChatGPT
+#!category=Surge
+#!homepage=https://github.com/fmz200/wool_scripts
+#!icon=https://raw.githubusercontent.com/fmz200/wool_scripts/main/icons/apps/WangShangGuoWang.png
+
+[URL Rewrite]
+^https?:\\/\\/(?:csc|osg)-service\\.sgcc\\.com\\.cn(?::\\d+)?\\/emss-pfa-appset-front\\/appForceUpdate - reject
+^https?:\\/\\/(?:csc|osg)-service\\.sgcc\\.com\\.cn(?::\\d+)?\\/emss-pfa-appset-front\\/appSync\\/getAppForceUpgrade - reject
+^https?:\\/\\/(?:csc|osg)-service\\.sgcc\\.com\\.cn(?::\\d+)?\\/.*\\/inner\\/cache - reject
+
+[Map Local]
+^https?:\\/\\/(?:csc|osg)-service\\.sgcc\\.com\\.cn(?::\\d+)?\\/emss-pfa-appset-front\\/bootpageoutter\\/ data-type=text data=\"{}\" status-code=200 header=\"Content-Type:application/json\"
+^https?:\\/\\/(?:csc|osg)-service\\.sgcc\\.com\\.cn(?::\\d+)?\\/.*\\/app_api\\/selectInfoByCondition data-type=text data=\"{}\" status-code=200 header=\"Content-Type:application/json\"
+
+[MITM]
+hostname = %APPEND% csc-service.sgcc.com.cn, osg-service.sgcc.com.cn, osg-static.sgcc.com.cn
