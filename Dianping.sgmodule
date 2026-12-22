@@ -1,0 +1,44 @@
+#!name = 大众点评去广告 Surge版
+#!desc = 由 Loon 插件转换，保留原版功能
+#!author = SummerSun / Surge转换版
+#!tag = 去广告
+
+[Argument]
+home_hide_feed = true
+hide_tab_city = false
+hide_tab_hottopic = true
+hide_tab_nearby = true
+hide_tab_follow = true
+my_hide_wallet_row = true
+
+[Rule]
+AND,((DOMAIN,mapi.dianping.com),(PROTOCOL,QUIC)),REJECT
+
+[URL Rewrite]
+^https?:\/\/mapi\.dianping\.com\/mapi\/operating\/loadsplashconfig\.bin - reject
+
+[Script]
+点评首页频道 = type=http-response,pattern=^https?:\/\/mapi\.dianping\.com\/mapi\/dphomepage\/homeframe\.bin,requires-body=1,binary-body-mode=1,script-path=https://raw.githubusercontent.com/xingjiu29/Dianping/refs/heads/main/Dianping-Home.js,argument={"hide_tab_city":${hide_tab_city},"hide_tab_hottopic":${hide_tab_hottopic},"hide_tab_nearby":${hide_tab_nearby},"hide_tab_follow":${hide_tab_follow}}
+
+点评首页组件 = type=http-response,pattern=^https?:\/\/mapi\.dianping\.com\/mapi\/dphomepage\/(indexmodules|operationcomponents)\.bin,requires-body=1,binary-body-mode=1,script-path=https://raw.githubusercontent.com/xingjiu29/Dianping/refs/heads/main/Dianping-Home.js
+
+点评我的页面 = type=http-response,pattern=^https?:\/\/mapi\.dianping\.com\/mapi\/(getmytabelementsv2|getmytabelementsv3|getmytabelements)\.bin,requires-body=1,binary-body-mode=1,script-path=https://raw.githubusercontent.com/xingjiu29/Dianping/refs/heads/main/Dianping-Home.js,argument={"my_hide_wallet_row":${my_hide_wallet_row}}
+
+点评我的页面推广 = type=http-response,pattern=^https?:\/\/mapi\.dianping\.com\/mapi\/(mytabfeedpromotev2|mytabfeedpromote)\.bin,requires-body=1,binary-body-mode=1,script-path=https://raw.githubusercontent.com/xingjiu29/Dianping/refs/heads/main/Dianping-Home.js
+
+点评生活家 = type=http-response,pattern=^https?:\/\/mapi\.dianping\.com\/mapi\/noble\/mytablifeartistcard\.bin,requires-body=1,binary-body-mode=1,script-path=https://raw.githubusercontent.com/xingjiu29/Dianping/refs/heads/main/Dianping-Home.js
+
+点评打卡足迹 = type=http-response,pattern=^https?:\/\/mapi\.dianping\.com\/mapi\/user\.bin,requires-body=1,binary-body-mode=1,script-path=https://raw.githubusercontent.com/xingjiu29/Dianping/refs/heads/main/Dianping-Home.js
+
+点评收藏浏览区 = type=http-response,pattern=^https?:\/\/mapi\.dianping\.com\/mapi\/halo\/halo\.newparam,requires-body=1,binary-body-mode=1,script-path=https://raw.githubusercontent.com/xingjiu29/Dianping/refs/heads/main/Dianping-Halo.js
+
+点评搜索热词 = type=http-response,pattern=^https?:\/\/mapi\.dianping\.com\/mapi\/searchindexprompt\.bin,requires-body=1,binary-body-mode=1,script-path=https://raw.githubusercontent.com/xingjiu29/Dianping/refs/heads/main/Dianping-Search.js
+
+点评搜索热点 = type=http-response,pattern=^https?:\/\/mapi\.dianping\.com\/mapi\/hotsuggest\.bin,requires-body=1,binary-body-mode=1,script-path=https://raw.githubusercontent.com/xingjiu29/Dianping/refs/heads/main/Dianping-Search.js
+
+点评搜索发现 = type=http-response,pattern=^https?:\/\/mapi\.dianping\.com\/mapi\/searchdirectsuggest\.bin,requires-body=1,binary-body-mode=1,script-path=https://raw.githubusercontent.com/xingjiu29/Dianping/refs/heads/main/Dianping-Search.js
+
+点评首页信息流 = type=http-response,pattern=^https?:\/\/mapi\.dianping\.com\/mapi\/guesslike\/(indexfeeds|overseafeeds)\.bin,requires-body=1,binary-body-mode=1,script-path=https://raw.githubusercontent.com/xingjiu29/Dianping/refs/heads/main/Dianping-Feed.js,argument=${home_hide_feed}
+
+[MITM]
+hostname = %APPEND% mapi.dianping.com
