@@ -12,33 +12,39 @@ jobs:
       - uses: actions/checkout@v4
       - name: Fetch upstream snippet
         run: |
-          curl -fsSL "https://raw.githubusercontent.com/ZenmoFeiShi/Qx/main/Didichuxing.snippet" -o /tmp/Didichuxing.snippet
-          cp /tmp/Didichuxing.snippet source/Didichuxing.snippet
-      - name: Check upstream format and update version stamp
+          curl -fsSL "https://raw.githubusercontent.com/ZenmoFeiShi/Qx/main/Didichuxing.snippet" -o source/Didichuxing.snippet
+      - name: Convert supported upstream rules
         run: |
           python3 - <<'PY'
           from pathlib import Path
-          import re, sys
-          p=Path("source/Didichuxing.snippet")
-          s=p.read_text(encoding="utf-8")
-          required=["#!name","hostname =","jsonjq-response-body"]
-          if not all(x in s for x in required):
-              raise SystemExit("Upstream format changed; refusing to publish.")
-          # This converter currently preserves the reviewed Surge response script.
-          # If upstream JSON transformation rules change, stop rather than silently lose features.
-          current=re.findall(r"^.*jsonjq-response-body.*$", s, re.M)
+          import re
+          src=Path("source/Didichuxing.snippet").read_text(encoding="utf-8")
           expected=Path("source/supported-jsonjq-lines.txt").read_text(encoding="utf-8").splitlines()
-          if current != expected:
-              raise SystemExit("Upstream JSON transformations changed. Manual compatibility review required; no module was overwritten.")
-          m=Path("Surge/Didichuxing/Didichuxing.sgmodule")
-          text=m.read_text(encoding="utf-8")
-          version=re.search(r"^#!update\s*=\s*(.+)$", s, re.M)
-          if version:
-              text=re.sub(r"^#!update=.*$", "#!update="+version.group(1).strip(), text, flags=re.M)
-          # Keep the upstream raw source current; generated module stays unchanged if semantics are unchanged.
-          m.write_text(text, encoding="utf-8")
+          actual=[x for x in src.splitlines() if "jsonjq-response-body" in x]
+          if actual != expected:
+              raise SystemExit("Upstream JSON transformations changed. Manual Surge compatibility review required; previous module retained.")
+          rules=[]
+          for line in src.splitlines():
+              s=line.strip()
+              if not s or s.startswith("#") or s.startswith("#!"): continue
+              m=re.match(r"^host,\s*([^,]+),\s*reject$",s,re.I)
+              if m:
+                  rules.append("HOST,"+m.group(1).strip()+",REJECT"); continue
+              m=re.match(r"^ip-cidr,\s*([^,]+),\s*reject$",s,re.I)
+              if m:
+                  rules.append("IP-CIDR,"+m.group(1).strip()+",REJECT,no-resolve"); continue
+              m=re.match(r"^(\^https?:.*?)\s+url\s+reject-dict$",s,re.I)
+              if m:
+                  rules.append("URL-REGEX,"+m.group(1).replace(r"\\/", "/")+",REJECT"); continue
+          if not rules: raise SystemExit("No supported reject rules found.")
+          mpath=Path("Surge/Didichuxing/Didichuxing.sgmodule")
+          module=mpath.read_text(encoding="utf-8")
+          module=re.sub(r"(?s)(\[Rule\]\n).*?(\n\[Script\])",lambda x:x.group(1)+"\n".join(rules)+x.group(2),module)
+          date=re.search(r"^#!update\s*=\s*(.+)$",src,re.M)
+          if date: module=re.sub(r"^#!update=.*$", "#!update="+date.group(1).strip(), module, flags=re.M)
+          mpath.write_text(module,encoding="utf-8")
           PY
-      - name: Commit synced source/module
+      - name: Commit synced files
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
