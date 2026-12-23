@@ -1,0 +1,46 @@
+name: Sync Didi QX upstream
+on:
+  schedule:
+    - cron: "17 2 * * *"
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch upstream snippet
+        run: |
+          curl -fsSL "https://raw.githubusercontent.com/ZenmoFeiShi/Qx/main/Didichuxing.snippet" -o /tmp/Didichuxing.snippet
+          cp /tmp/Didichuxing.snippet source/Didichuxing.snippet
+      - name: Check upstream format and update version stamp
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re, sys
+          p=Path("source/Didichuxing.snippet")
+          s=p.read_text(encoding="utf-8")
+          required=["#!name","hostname =","jsonjq-response-body"]
+          if not all(x in s for x in required):
+              raise SystemExit("Upstream format changed; refusing to publish.")
+          # This converter currently preserves the reviewed Surge response script.
+          # If upstream JSON transformation rules change, stop rather than silently lose features.
+          current=re.findall(r"^.*jsonjq-response-body.*$", s, re.M)
+          expected=Path("source/supported-jsonjq-lines.txt").read_text(encoding="utf-8").splitlines()
+          if current != expected:
+              raise SystemExit("Upstream JSON transformations changed. Manual compatibility review required; no module was overwritten.")
+          m=Path("Surge/Didichuxing/Didichuxing.sgmodule")
+          text=m.read_text(encoding="utf-8")
+          version=re.search(r"^#!update\s*=\s*(.+)$", s, re.M)
+          if version:
+              text=re.sub(r"^#!update=.*$", "#!update="+version.group(1).strip(), text, flags=re.M)
+          # Keep the upstream raw source current; generated module stays unchanged if semantics are unchanged.
+          m.write_text(text, encoding="utf-8")
+          PY
+      - name: Commit synced source/module
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add source/Didichuxing.snippet Surge/Didichuxing/Didichuxing.sgmodule
+          git diff --cached --quiet || (git commit -m "chore: sync Didi QX upstream" && git push)
