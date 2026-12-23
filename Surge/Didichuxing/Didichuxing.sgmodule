@@ -3,10 +3,9 @@
 #!author=OpenAI 转换
 #!arguments=enable_response=true
 #!arguments-desc=启用 JSON 去广告响应处理
-#!update=2026-12-23
+#!update=2026-12-17
 
 [Rule]
-# 广告/活动请求拦截
 HOST,gwp.xiaojukeji.com,REJECT
 IP-CIDR,139.199.244.6/32,REJECT,no-resolve
 IP-CIDR,113.46.225.9/32,REJECT,no-resolve
@@ -23,15 +22,14 @@ IP-CIDR,116.85.1.0/32,REJECT,no-resolve
 IP-CIDR,116.85.1.17/32,REJECT,no-resolve
 IP-CIDR,116.85.1.22/32,REJECT,no-resolve
 IP-CIDR,116.85.3.25/32,REJECT,no-resolve
-URL-REGEX,^https://res\.xiaojukeji\.com/resapi/activity/getMulti\?,REJECT
-URL-REGEX,^https://res\.xiaojukeji\.com/resapi/activity/xpget,REJECT
-URL-REGEX,^https://ct\.xiaojukeji\.com/agent/v3/feeds,REJECT
-URL-REGEX,^https://freight\.xiaojukeji\.com/gateway,REJECT
-URL-REGEX,^https://daijia\.kuaidadi\.com:443/gateway,REJECT
-URL-REGEX,^https://api\.udache\.com/gulfstream/watson/v1/bubble/getBubble,REJECT
-URL-REGEX,^https://res\.xiaojukeji\.com/resapi/activity/getInsActivityV2,REJECT
-URL-REGEX,^https://conf\.diditaxi\.com\.cn/ota/na/yuantu/infoList,REJECT
-
+URL-REGEX,^https:\/\/res\.xiaojukeji\.com\/resapi\/activity\/getMulti\?,REJECT
+URL-REGEX,^https:\/\/res\.xiaojukeji\.com\/resapi\/activity\/xpget,REJECT
+URL-REGEX,^https:\/\/ct\.xiaojukeji\.com\/agent\/v3\/feeds,REJECT
+URL-REGEX,^https:\/\/freight\.xiaojukeji\.com\/gateway,REJECT
+URL-REGEX,^https:\/\/daijia\.kuaidadi\.com:443\/gateway,REJECT
+URL-REGEX,^https:\/\/api\.udache\.com\/gulfstream\/watson\/v1\/bubble\/getBubble,REJECT
+URL-REGEX,^https:\/\/res\.xiaojukeji\.com\/resapi\/activity\/getInsActivityV2,REJECT
+URL-REGEX,^https:\/\/conf\.diditaxi\.com\.cn\/ota\/na\/yuantu\/infoList,REJECT
 [Script]
 滴滴出行响应去广告 = type=http-response,pattern=^https?://(res\.xiaojukeji\.com/resapi/activity/mget|conf\.diditaxi\.com\.cn/homepage/v\d+/(other/(fast|slow)|core)|conf\.diditaxi\.com\.cn/dynamic/conf|common\.diditaxi\.com\.cn/common/v[5-9]/usercenter/(layout|me)|api\.udache\.com/gulfstream/(pre-sale/v1/other/pGetSceneList|porsche/v1/dache_homepage_layout|passenger-center/v2/other/pInTripLayout)|conf\.diditaxi\.com\.cn/homepage/v1/oversea/layout|mapi\.xiaojukeji\.com/passenger-wallet/api/v[\d.]+/wallet/homepage|manhattan\.webapp\.xiaojukeji\.com/zootopia/api/my-assets/(get-assets-data|module-is-show)|ddpay\.xiaojukeji\.com/ddpay/api/manhattan-small-change/get-(all-config|apollo-config))([/?].*)?$,requires-body=true,script-path=https://raw.githubusercontent.com/li1537373843/dazong/main/Surge/Didichuxing/Didichuxing.js
 
