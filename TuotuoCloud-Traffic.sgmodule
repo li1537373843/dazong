@@ -9,3 +9,4 @@ TuotuoCloud-Traffic = type=generic,timeout=20,script-path=https://raw.githubuser
 
 [Panel]
 TuotuoCloud-Traffic = title="坨坨云流量",content="请配置模块参数中的 Authorization，然后刷新面板。",style=info,script-name=TuotuoCloud-Traffic,update-interval=1800
+TuotuoCloud-NodeSpeed = title="坨坨云当前节点速率",content="正在读取 Surge 当前节点及独立流量统计。",style=info,script-name=TuotuoCloud-Traffic,update-interval=5
