@@ -1,0 +1,13 @@
+#!name = 特来电签到
+#!desc = 特来电小程序每日自动签到、CK 自动捕获与刷新；仅签到已在小程序中主动选择并开始的奖品
+#!author = ZenmoFeiShi / Surge adaptation
+#!update = 2026-12-25
+
+[Script]
+# 自动捕获请求 Cookie 中的登录凭证
+teld-token-capture = type=http-request,pattern=^https:\/\/sgi\.teld\.(?:cn|cc)\/api\/[Ii]nvoke,requires-body=true,max-size=65536,timeout=10,script-path=https://raw.githubusercontent.com/li1537373843/dazong/main/teld.js,script-update-interval=86400
+# 每日 08:25 自动签到并刷新凭证
+teld-daily-sign = type=cron,cronexp="25 8 * * *",timeout=120,script-path=https://raw.githubusercontent.com/li1537373843/dazong/main/teld.js,script-update-interval=86400
+
+[MITM]
+hostname = %APPEND% sgi.teld.cn, sgi.teld.cc
