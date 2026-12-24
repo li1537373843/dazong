@@ -130,9 +130,9 @@ if (!token) {
     try {
       const counters = {};
       const text = String(body || "");
-      const re = /^surge_policy_(in|out)_bytes_total\{[^}]*policy="((?:\\\\.|[^"])*)"[^}]*\}\s+([0-9.eE+-]+)/gm;
+      const re = /^surge_policy_(in|out)_bytes_total\{[^}]*policy="((?:\\.|[^"])*)"[^}]*\}\s+([0-9.eE+-]+)/gm;
       let match;
-      const unescapeLabel = s => s.replace(/\\\\n/g, "\n").replace(/\\\\"/g, '"').replace(/\\\\\\\\/g, "\\\\");
+      const unescapeLabel = s => s.replace(/\\n/g, "\n").replace(/\\"/g, '"').replace(/\\\\/g, "\\");
       while ((match = re.exec(text)) !== null) {
         const direction = match[1];
         const name = unescapeLabel(match[2]);
