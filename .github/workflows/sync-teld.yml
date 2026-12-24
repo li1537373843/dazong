@@ -23,7 +23,7 @@ jobs:
           req = urllib.request.Request(os.environ["UPSTREAM_URL"], headers={"User-Agent": "TELD-Surge-Updater"})
           with urllib.request.urlopen(req, timeout=30) as response:
               js = response.read().decode("utf-8")
-          js = re.sub(r"^//2026/12/24[\s\S]*?\*/\s*", "// 特来电 Surge 6.x 适配版；签到与加密协议逻辑保留，上游更新时自动适配运行接口。\n", js, count=1)
+          js = re.sub(r"^//[^\n]*\n/\*[\s\S]*?\*/\s*", "// 特来电 Surge 6.x 适配版；签到与加密协议逻辑保留，上游更新时自动适配运行接口。\n", js, count=1)
           replacements = {
               "$prefs.valueForKey(TELD_STORE)": "$persistentStore.read(TELD_STORE)",
               "$prefs.setValueForKey(JSON.stringify(state), TELD_STORE)": "$persistentStore.write(JSON.stringify(state), TELD_STORE)",
