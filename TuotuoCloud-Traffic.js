@@ -109,11 +109,16 @@ if (!token) {
         const yesterdayKey = dateKey(yesterday);
         const yesterdayData = history.days[yesterdayKey] || { up: 0, down: 0 };
         let weekUp = 0, weekDown = 0;
-        for (let i=0; i<7; i++) {
+        const dayTrend = [];
+        for (let i=6; i>=0; i--) {
           const k = dateKey(new Date(nowDate.getFullYear(), nowDate.getMonth(), nowDate.getDate()-i));
           const v = history.days[k] || { up: 0, down: 0 };
+          const dayTotal = Number(v.up || 0) + Number(v.down || 0);
           weekUp += Number(v.up || 0); weekDown += Number(v.down || 0);
+          dayTrend.push({ label: k.slice(5), total: dayTotal });
         }
+        const trendMax = Math.max(1, ...dayTrend.map(x => x.total));
+        const trendBars = dayTrend.map(x => x.label + " " + "▁▂▃▄▅▆▇█"[Math.min(7, Math.floor(x.total / trendMax * 7))]).join("  ");
         const monthData = history.months[monthKey] || { up: 0, down: 0 };
         const monthUsed = Number(monthData.up || 0) + Number(monthData.down || 0);
         const daysElapsed = nowDate.getDate();
@@ -132,6 +137,7 @@ if (!token) {
           "今日：↑ " + fmtGB(history.days[dayKey].up) + " / ↓ " + fmtGB(history.days[dayKey].down) + "\n" +
           "昨日：↑ " + fmtGB(yesterdayData.up) + " / ↓ " + fmtGB(yesterdayData.down) + "\n" +
           "近 7 天：↑ " + fmtGB(weekUp) + " / ↓ " + fmtGB(weekDown) + "\n" +
+          "每日消耗趋势：\n" + trendBars + "\n" +
           "本月：↑ " + fmtGB(monthData.up) + " / ↓ " + fmtGB(monthData.down) + "\n" +
           "本月日均： " + fmtGB(avgDaily) + "/天\n" +
           "按本月日均估算剩余流量可用：" + (remainingDays === null ? "数据积累中" : remainingDays.toFixed(1) + " 天") +
@@ -253,8 +259,10 @@ if (!token) {
         rates.sort((a, b) => (b.down + b.up) - (a.down + a.up));
         policyText = "【各策略独立实时速率】\n" +
           rates.slice(0, 12).map(x =>
-            x.name + "\n↓ 下载：" + fmtBytes(x.down) +
-            "   ↑ 上传：" + fmtBytes(x.up)
+            x.name + "\n↓ 实时：" + fmtBytes(x.down) +
+            "   ↑ 实时：" + fmtBytes(x.up) +
+            "\n累计下载：" + fmtGB(counters[x.name].in) +
+            "   累计上传：" + fmtGB(counters[x.name].out)
           ).join("\n");
         if (rates.length > 12) policyText += "\n其余 " + (rates.length - 12) + " 个策略省略";
         policyText += "\n采样间隔：" + elapsed.toFixed(1) + " 秒";
