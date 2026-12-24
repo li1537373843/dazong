@@ -5,6 +5,8 @@ const args = ($argument || "").split(",");
 const token = (args[0] || "").trim();
 const apiKey = (args[1] || "").trim();
 const apiPort = (args[2] || "6171").trim() || "6171";
+const apiBase = "https://127.0.0.1:" + apiPort;
+const storageKey = "tuotuo_policy_traffic_v1";
 
 const finish = (content, style) => $done({
   title: "坨坨云 · 流量与实时网速",
@@ -20,6 +22,11 @@ const fmtBytes = n => {
   return n.toFixed(0) + " B/s";
 };
 const fmtGB = n => (Number(n || 0) / 1073741824).toFixed(2) + " GB";
+const apiGet = (path, callback, timeout) => $httpClient.get({
+  url: apiBase + path,
+  headers: { "X-Key": apiKey, "Accept": "application/json, text/plain, */*" },
+  timeout: timeout || 8
+}, callback);
 
 if (!token) {
   finish("请在模块参数中填写坨坨云 Authorization。", "alert");
@@ -28,14 +35,21 @@ if (!token) {
 } else {
   let doneCount = 0;
   let subText = "正在读取坨坨云套餐…";
-  let speedText = "正在读取 Surge 实时速率…";
+  let speedText = "正在读取 Surge 实时总速率…";
+  let nodeText = "正在读取当前节点…";
+  let policyText = "正在计算节点独立速率…";
   let finalStyle = "good";
   const complete = () => {
     doneCount++;
-    if (doneCount < 2) return;
-    finish(subText + "\n\n" + speedText + "\n\n更新：" + new Date().toLocaleString(), finalStyle);
+    if (doneCount < 4) return;
+    finish(
+      subText + "\n\n" + nodeText + "\n\n" + speedText + "\n\n" +
+      policyText + "\n\n更新：" + new Date().toLocaleString(),
+      finalStyle
+    );
   };
 
+  // Airport subscription information.
   $httpClient.get({
     url: "https://cf.tuotuoyun.fyi/api/v1/user/getSubscribe",
     headers: {
@@ -75,47 +89,130 @@ if (!token) {
     complete();
   });
 
-  const speedUrl = "https://127.0.0.1:" + apiPort + "/v1/traffic/speed";
-  $httpClient.get({
-    url: speedUrl,
-    headers: { "X-Key": apiKey, "Accept": "application/json" },
-    timeout: 8
-  }, (error, response, body) => {
+  // Total interface speed and its 60-second history.
+  apiGet("/v1/traffic/speed", (error, response, body) => {
     if (error || !response || response.status !== 200) {
-      const statusText = response && response.status ? ("HTTP " + response.status) : "无 HTTP 状态码";
-      const errorText = error ? String(error) : "请求未成功";
-      const bodyText = body ? String(body).replace(/\\s+/g, " ").slice(0, 240) : "（没有返回内容）";
-      speedText = "【Surge 实时网速】HTTPS API 请求失败" +
-        "\\n请求地址：" + speedUrl +
-        "\\n状态：" + statusText +
-        "\\n错误：" + errorText +
-        "\\n返回：" + bodyText +
-        "\\n请检查 Surge MITM CA 是否已在本机安装并完全信任；不要发送 API 密钥。";
+      speedText = "【Surge 实时总速率】读取失败：" +
+        (error || ("HTTP " + (response ? response.status : "无响应")));
       finalStyle = "alert";
     } else {
       try {
         const s = JSON.parse(body);
-        const down = Number(s.in || 0);
-        const up = Number(s.out || 0);
-        const downHistory = Array.isArray(s.downloadSpeedHistory) ? s.downloadSpeedHistory : [];
-        const upHistory = Array.isArray(s.uploadSpeedHistory) ? s.uploadSpeedHistory : [];
         const spark = arr => {
           const chars = "▁▂▃▄▅▆▇█";
-          const vals = arr.slice(-30);
+          const vals = (Array.isArray(arr) ? arr : []).slice(-30);
+          if (!vals.length) return "暂无";
           const max = Math.max.apply(null, vals.concat([1]));
           return vals.map(v => chars[Math.min(7, Math.floor(Number(v || 0) / max * 7))]).join("");
         };
         speedText = "【Surge 实时总速率】\n" +
-          "↓ 下载：" + fmtBytes(down) + "\n" +
-          "↑ 上传：" + fmtBytes(up) + "\n" +
-          "最近 30 秒下载：" + (downHistory.length ? spark(downHistory) : "暂无") + "\n" +
-          "最近 30 秒上传：" + (upHistory.length ? spark(upHistory) : "暂无") + "\n" +
-          "数据范围：Surge 所有网络接口合计（非单个节点独立速率）";
+          "↓ 下载：" + fmtBytes(s.in) + "\n" +
+          "↑ 上传：" + fmtBytes(s.out) + "\n" +
+          "最近 30 秒下载：" + spark(s.downloadSpeedHistory) + "\n" +
+          "最近 30 秒上传：" + spark(s.uploadSpeedHistory);
       } catch (e) {
-        speedText = "Surge 速率数据解析失败：" + e.message;
+        speedText = "Surge 总速率解析失败：" + e.message;
         finalStyle = "alert";
       }
     }
     complete();
+  });
+
+  // Per-policy counters from Prometheus metrics; calculate rates from successive samples.
+  apiGet("/v1/metrics", (error, response, body) => {
+    if (error || !response || response.status !== 200) {
+      policyText = "【节点独立速率】暂不可用：" +
+        (error || ("HTTP " + (response ? response.status : "无响应"))) +
+        "\n请确认 Surge 支持 /v1/metrics（iOS 5.22.0+）。";
+      complete();
+      return;
+    }
+    try {
+      const counters = {};
+      const text = String(body || "");
+      const re = /^surge_policy_(in|out)_bytes_total\{[^}]*policy="((?:\\\\.|[^"])*)"[^}]*\}\s+([0-9.eE+-]+)/gm;
+      let match;
+      const unescapeLabel = s => s.replace(/\\\\n/g, "\n").replace(/\\\\"/g, '"').replace(/\\\\\\\\/g, "\\\\");
+      while ((match = re.exec(text)) !== null) {
+        const direction = match[1];
+        const name = unescapeLabel(match[2]);
+        if (!counters[name]) counters[name] = { in: 0, out: 0 };
+        counters[name][direction] = Number(match[3] || 0);
+      }
+      const now = Date.now();
+      let previous = null;
+      try { previous = JSON.parse($persistentStore.read(storageKey) || "null"); } catch (_) {}
+      const elapsed = previous && previous.time ? (now - previous.time) / 1000 : 0;
+      const rates = [];
+      if (elapsed > 0.5 && elapsed < 90 && previous.policies) {
+        Object.keys(counters).forEach(name => {
+          const old = previous.policies[name];
+          if (!old) return;
+          const downDelta = counters[name].in >= old.in ? counters[name].in - old.in : counters[name].in;
+          const upDelta = counters[name].out >= old.out ? counters[name].out - old.out : counters[name].out;
+          const down = downDelta / elapsed;
+          const up = upDelta / elapsed;
+          if (down > 1 || up > 1) rates.push({ name: name, down: down, up: up, total: down + up });
+        });
+      }
+      $persistentStore.write(JSON.stringify({ time: now, policies: counters }));
+      if (!Object.keys(counters).length) {
+        policyText = "【节点独立速率】接口已连接，但暂未读取到策略计数器。";
+      } else if (!elapsed || elapsed >= 90) {
+        policyText = "【节点独立速率】正在建立采样基线；约 5 秒后刷新即可显示各节点速率。";
+      } else if (!rates.length) {
+        policyText = "【节点独立速率】当前采样间隔内没有检测到明显的节点流量。";
+      } else {
+        rates.sort((a, b) => b.total - a.total);
+        policyText = "【节点独立实时速率】（按策略统计）\n" +
+          rates.slice(0, 8).map(x =>
+            x.name + "\n↓ " + fmtBytes(x.down) + "   ↑ " + fmtBytes(x.up)
+          ).join("\n");
+        if (rates.length > 8) policyText += "\n其余 " + (rates.length - 8) + " 个有流量的策略已省略";
+      }
+    } catch (e) {
+      policyText = "节点独立速率解析失败：" + e.message;
+      finalStyle = "alert";
+    }
+    complete();
+  });
+
+  // Current selected policy. In rule mode, show the main node-selection group decision.
+  let selections = { decisions: {} };
+  try {
+    if ($surge && $surge.selectGroupDetails) selections = $surge.selectGroupDetails() || selections;
+  } catch (_) {}
+  const decisions = selections.decisions || {};
+  const decisionNames = Object.keys(decisions);
+  const mainGroup = decisionNames.find(name => name === "节点选择") ||
+    decisionNames.find(name => /节点|proxy|select/i.test(name)) ||
+    decisionNames[0];
+  const selectedInGroup = mainGroup ? decisions[mainGroup] : null;
+
+  apiGet("/v1/outbound", (error, response, body) => {
+    if (error || !response || response.status !== 200) {
+      nodeText = "【当前节点】读取出站模式失败；策略组选择：" +
+        (selectedInGroup || "暂无");
+      complete();
+      return;
+    }
+    let mode = "unknown";
+    try { mode = JSON.parse(body).mode || "unknown"; } catch (_) {}
+    if (mode === "proxy") {
+      apiGet("/v1/outbound/global", (e2, r2, b2) => {
+        let policy = null;
+        try { if (!e2 && r2 && r2.status === 200) policy = JSON.parse(b2).policy; } catch (_) {}
+        nodeText = "【当前节点】全局代理模式\n当前策略：" + (policy || selectedInGroup || "未能识别");
+        complete();
+      });
+    } else if (mode === "direct") {
+      nodeText = "【当前节点】直连模式";
+      complete();
+    } else {
+      nodeText = "【当前节点】规则模式\n" +
+        (mainGroup ? mainGroup + "：" + (selectedInGroup || "未选择") : "未发现手动选择策略组") +
+        (decisionNames.length > 1 ? "\n其他选择组：" + decisionNames.filter(n => n !== mainGroup).map(n => n + "：" + decisions[n]).join("；") : "");
+      complete();
+    }
   });
 }
