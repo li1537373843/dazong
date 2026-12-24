@@ -81,7 +81,15 @@ if (!token) {
     timeout: 5
   }, (error, response, body) => {
     if (error || !response || response.status !== 200) {
-      speedText = "【Surge 实时网速】读取失败。\n请确认 HTTP API 已启用、端口正确且 X-Key 正确。";
+      const statusText = response && response.status ? ("HTTP " + response.status) : "无 HTTP 状态码";
+      const errorText = error ? String(error) : "请求未成功";
+      const bodyText = body ? String(body).replace(/\\s+/g, " ").slice(0, 240) : "（没有返回内容）";
+      speedText = "【Surge 实时网速】API 请求失败" +
+        "\\n请求地址：http://127.0.0.1:" + apiPort + "/v1/traffic/speed" +
+        "\\n状态：" + statusText +
+        "\\n错误：" + errorText +
+        "\\n返回：" + bodyText +
+        "\\n请把这几行诊断结果截图发来；不要发送 API 密钥。";
       finalStyle = "alert";
     } else {
       try {
