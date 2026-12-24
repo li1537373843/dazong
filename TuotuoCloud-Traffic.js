@@ -118,61 +118,83 @@ if (!token) {
     complete();
   });
 
-  // Per-policy counters from Prometheus metrics; calculate rates from successive samples.
+  // Per-policy counters from Prometheus metrics; derive rates from consecutive samples.
   apiGet("/v1/metrics", (error, response, body) => {
     if (error || !response || response.status !== 200) {
-      policyText = "【节点独立速率】暂不可用：" +
-        (error || ("HTTP " + (response ? response.status : "无响应"))) +
-        "\n请确认 Surge 支持 /v1/metrics（iOS 5.22.0+）。";
+      policyText = "【策略独立速率】读取 /v1/metrics 失败：" +
+        (error || ("HTTP " + (response ? response.status : "无响应")));
       complete();
       return;
     }
     try {
+      const raw = String(body || "");
       const counters = {};
-      const text = String(body || "");
-      const re = /^surge_policy_(in|out)_bytes_total\{[^}]*policy="((?:\\.|[^"])*)"[^}]*\}\s+([0-9.eE+-]+)/gm;
-      let match;
+      const metricRe = /^surge_policy_(in|out)_bytes_total\{([^}]*)\}\s+([0-9.eE+-]+)/gm;
       const unescapeLabel = s => s.replace(/\\n/g, "\n").replace(/\\"/g, '"').replace(/\\\\/g, "\\");
-      while ((match = re.exec(text)) !== null) {
-        const direction = match[1];
-        const name = unescapeLabel(match[2]);
+      let m;
+      while ((m = metricRe.exec(raw)) !== null) {
+        const labelMatch = m[2].match(/(?:^|,)policy="((?:\\.|[^"])*)"/);
+        if (!labelMatch) continue;
+        const name = unescapeLabel(labelMatch[1]);
         if (!counters[name]) counters[name] = { in: 0, out: 0 };
-        counters[name][direction] = Number(match[3] || 0);
+        counters[name][m[1]] = Number(m[3] || 0);
       }
+
       const now = Date.now();
       let previous = null;
-      try { previous = JSON.parse($persistentStore.read(storageKey) || "null"); } catch (_) {}
-      const elapsed = previous && previous.time ? (now - previous.time) / 1000 : 0;
+      try {
+        const saved = $persistentStore.read(storageKey);
+        if (saved) previous = JSON.parse(saved);
+      } catch (_) {}
+      const elapsed = previous && Number(previous.time)
+        ? (now - Number(previous.time)) / 1000 : 0;
+      const canCompare = elapsed >= 1 && elapsed <= 90 &&
+        previous && previous.policies && Object.keys(previous.policies).length > 0;
+
       const rates = [];
-      if (elapsed > 0.5 && elapsed < 90 && previous.policies) {
-        Object.keys(counters).forEach(name => {
-          const old = previous.policies[name];
-          if (!old) return;
-          const downDelta = counters[name].in >= old.in ? counters[name].in - old.in : counters[name].in;
-          const upDelta = counters[name].out >= old.out ? counters[name].out - old.out : counters[name].out;
-          const down = downDelta / elapsed;
-          const up = upDelta / elapsed;
-          if (down > 1 || up > 1) rates.push({ name: name, down: down, up: up, total: down + up });
+      Object.keys(counters).forEach(name => {
+        const old = canCompare ? previous.policies[name] : null;
+        if (!old) {
+          rates.push({ name, down: 0, up: 0, baseline: true });
+          return;
+        }
+        const downDelta = counters[name].in >= Number(old.in || 0)
+          ? counters[name].in - Number(old.in || 0) : counters[name].in;
+        const upDelta = counters[name].out >= Number(old.out || 0)
+          ? counters[name].out - Number(old.out || 0) : counters[name].out;
+        rates.push({
+          name,
+          down: Math.max(0, downDelta / elapsed),
+          up: Math.max(0, upDelta / elapsed),
+          baseline: false
         });
-      }
-      $persistentStore.write(JSON.stringify({ time: now, policies: counters }));
+      });
+
+      const savedOK = $persistentStore.write(
+        JSON.stringify({ time: now, policies: counters }), storageKey
+      );
+
       if (!Object.keys(counters).length) {
-        policyText = "【节点独立速率】接口已连接，但暂未读取到策略计数器。";
-      } else if (!elapsed || elapsed >= 90) {
-        policyText = "【节点独立速率】正在建立采样基线；约 5 秒后刷新即可显示各节点速率。";
-      } else if (!rates.length) {
-        policyText = "【节点独立速率】当前采样间隔内没有检测到明显的节点流量。";
+        policyText = "【策略独立速率】Surge 接口已响应，但没有匹配到策略计数器。" +
+          "\nHTTP：" + response.status + "，返回字符数：" + raw.length +
+          "\n请检查 Surge 的 /v1/metrics 实际内容。";
+      } else if (!canCompare) {
+        policyText = "【策略独立速率】已读取 " + Object.keys(counters).length +
+          " 个策略计数器，正在建立第二次采样。\n存储状态：" +
+          (savedOK === false ? "写入失败" : "已尝试保存") +
+          "\n请等待约 5 秒再刷新面板。";
       } else {
-        rates.sort((a, b) => b.total - a.total);
-        policyText = "【节点独立实时速率】（按策略统计）\n" +
-          rates.slice(0, 8).map(x =>
-            x.name + "\n↓ " + fmtBytes(x.down) + "   ↑ " + fmtBytes(x.up)
+        rates.sort((a, b) => (b.down + b.up) - (a.down + a.up));
+        policyText = "【各策略独立实时速率】\n" +
+          rates.slice(0, 12).map(x =>
+            x.name + "\n↓ 下载：" + fmtBytes(x.down) +
+            "   ↑ 上传：" + fmtBytes(x.up)
           ).join("\n");
-        if (rates.length > 8) policyText += "\n其余 " + (rates.length - 8) + " 个有流量的策略已省略";
+        if (rates.length > 12) policyText += "\n其余 " + (rates.length - 12) + " 个策略省略";
+        policyText += "\n采样间隔：" + elapsed.toFixed(1) + " 秒";
       }
     } catch (e) {
-      policyText = "节点独立速率解析失败：" + e.message;
-      finalStyle = "alert";
+      policyText = "【策略独立速率】解析异常：" + e.message;
     }
     complete();
   });
