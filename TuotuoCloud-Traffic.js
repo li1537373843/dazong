@@ -72,6 +72,7 @@ if (!token) {
         const used = uploaded + downloaded;
         const remaining = Math.max(0, total - used);
         const percent = total > 0 ? Math.min(100, used / total * 100) : 0;
+        const expiry = d.expired_at ? new Date(Number(d.expired_at) * 1000) : null;
         // Local history: accumulate subscription counter deltas on each panel refresh.
         // Historical totals before this upgrade cannot be reconstructed from the airport API.
         const historyKey = "tuotuo_airport_history_v1";
@@ -137,7 +138,6 @@ if (!token) {
           "\n距离流量重置：" + resetText +
           "\n距离套餐到期：" + (expiryDays === null ? "未知" : expiryDays + " 天") +
           "\n流量余量：" + (100-percent).toFixed(1) + "%";
-        const expiry = d.expired_at ? new Date(Number(d.expired_at) * 1000) : null;
         const expiryText = expiry && !isNaN(expiry.getTime())
           ? expiry.getFullYear() + "-" + String(expiry.getMonth()+1).padStart(2,"0") + "-" + String(expiry.getDate()).padStart(2,"0")
           : "未知";
