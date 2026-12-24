@@ -1,0 +1,15 @@
+#!name = 茉莉奶白
+#!desc = 每日自动签到、CK 自动捕获刷新、积分及阶梯奖励查询（Surge 6.x 适配）
+#!author = ZenmoFeiShi / Surge adaptation
+#!update = 2026-12-25
+
+[Script]
+# 登录响应中自动捕获 token
+mlnb-login-capture = type=http-response,pattern=^https?:\\/\\/webapi\\.qmai\\.cn\\/web\\/account-center\\/oauth\\/(?:mini-app-login|bind-mobile),requires-body=true,max-size=262144,timeout=10,script-path=https://raw.githubusercontent.com/li1537373843/dazong/main/mlnb.js,script-update-interval=86400
+# 请求头中自动捕获/刷新 token
+mlnb-token-capture = type=http-request,pattern=^https?:\\/\\/webapi\\.qmai\\.cn\\/web\\/,requires-body=true,max-size=65536,timeout=10,script-path=https://raw.githubusercontent.com/li1537373843/dazong/main/mlnb.js,script-update-interval=86400
+# 每日 08:25、12:25、20:25 自动签到
+mlnb-daily-sign = type=cron,cronexp="25 8,12,20 * * *",timeout=60,script-path=https://raw.githubusercontent.com/li1537373843/dazong/main/mlnb.js,script-update-interval=86400
+
+[MITM]
+hostname = %APPEND% webapi.qmai.cn
