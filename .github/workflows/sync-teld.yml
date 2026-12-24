@@ -1,0 +1,55 @@
+name: Sync TELD upstream and adapt for Surge
+
+on:
+  schedule:
+    - cron: "25 0 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch and adapt upstream script
+        env:
+          UPSTREAM_URL: https://raw.githubusercontent.com/ZenmoFeiShi/Qx/refs/heads/main/teld.js
+        run: |
+          python3 - <<'PY'
+          import os, re, urllib.request
+          from pathlib import Path
+          req = urllib.request.Request(os.environ["UPSTREAM_URL"], headers={"User-Agent": "TELD-Surge-Updater"})
+          with urllib.request.urlopen(req, timeout=30) as response:
+              js = response.read().decode("utf-8")
+          js = re.sub(r"^//2026/12/24[\s\S]*?\*/\s*", "// 特来电 Surge 6.x 适配版；签到与加密协议逻辑保留，上游更新时自动适配运行接口。\n", js, count=1)
+          replacements = {
+              "$prefs.valueForKey(TELD_STORE)": "$persistentStore.read(TELD_STORE)",
+              "$prefs.setValueForKey(JSON.stringify(state), TELD_STORE)": "$persistentStore.write(JSON.stringify(state), TELD_STORE)",
+              "$notify(TELD_NAME, title, body || \"\")": "$notification.post(TELD_NAME, title, body || \"\")",
+              'const res = await $task.fetch({ url: url, method: "POST", headers: headers, body: body });': """const res = await new Promise((resolve, reject) => {
+                      $httpClient.post({ url: url, headers: headers, body: body }, (error, response, data) => {
+                          if (error) return reject(error);
+                          resolve({ statusCode: response && response.status, body: data == null ? "" : data });
+                      });
+                  });"""
+          }
+          for old, new in replacements.items():
+              if old not in js: raise SystemExit("Upstream API anchor missing; refusing partial conversion: " + old[:80])
+              js = js.replace(old, new)
+          for forbidden in ("$prefs", "$task.fetch", "$notify("):
+              if forbidden in js: raise SystemExit("Unconverted Quantumult X API remains: " + forbidden)
+          Path("teld.js").write_text(js, encoding="utf-8")
+          PY
+      - name: Commit if changed
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add teld.js
+          if git diff --cached --quiet; then
+            echo "No upstream changes."
+          else
+            git commit -m "Sync and adapt TELD upstream script"
+            git push
+          fi
