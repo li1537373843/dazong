@@ -72,6 +72,71 @@ if (!token) {
         const used = uploaded + downloaded;
         const remaining = Math.max(0, total - used);
         const percent = total > 0 ? Math.min(100, used / total * 100) : 0;
+        // Local history: accumulate subscription counter deltas on each panel refresh.
+        // Historical totals before this upgrade cannot be reconstructed from the airport API.
+        const historyKey = "tuotuo_airport_history_v1";
+        const nowDate = new Date();
+        const dayKey = [nowDate.getFullYear(), String(nowDate.getMonth()+1).padStart(2,"0"), String(nowDate.getDate()).padStart(2,"0")].join("-");
+        const monthKey = dayKey.slice(0,7);
+        const dateKey = d => [d.getFullYear(), String(d.getMonth()+1).padStart(2,"0"), String(d.getDate()).padStart(2,"0")].join("-");
+        let history = { last: null, days: {}, months: {} };
+        try {
+          const savedHistory = $persistentStore.read(historyKey);
+          if (savedHistory) history = Object.assign(history, JSON.parse(savedHistory));
+        } catch (_) {}
+        let deltaUp = 0, deltaDown = 0;
+        if (history.last) {
+          const oldU = Number(history.last.u || 0), oldD = Number(history.last.d || 0);
+          // A counter reset is treated as a new counter epoch.
+          deltaUp = uploaded >= oldU ? uploaded - oldU : uploaded;
+          deltaDown = downloaded >= oldD ? downloaded - oldD : downloaded;
+        } else {
+          // First sample establishes a baseline; it is not counted as today's usage.
+          deltaUp = 0; deltaDown = 0;
+        }
+        if (!history.days[dayKey]) history.days[dayKey] = { up: 0, down: 0 };
+        if (!history.months[monthKey]) history.months[monthKey] = { up: 0, down: 0 };
+        history.days[dayKey].up += deltaUp;
+        history.days[dayKey].down += deltaDown;
+        history.months[monthKey].up += deltaUp;
+        history.months[monthKey].down += deltaDown;
+        history.last = { u: uploaded, d: downloaded, time: Date.now() };
+        Object.keys(history.days).sort().slice(0, -45).forEach(k => delete history.days[k]);
+        Object.keys(history.months).sort().slice(0, -15).forEach(k => delete history.months[k]);
+        $persistentStore.write(JSON.stringify(history), historyKey);
+        const yesterday = new Date(nowDate.getFullYear(), nowDate.getMonth(), nowDate.getDate()-1);
+        const yesterdayKey = dateKey(yesterday);
+        const yesterdayData = history.days[yesterdayKey] || { up: 0, down: 0 };
+        let weekUp = 0, weekDown = 0;
+        for (let i=0; i<7; i++) {
+          const k = dateKey(new Date(nowDate.getFullYear(), nowDate.getMonth(), nowDate.getDate()-i));
+          const v = history.days[k] || { up: 0, down: 0 };
+          weekUp += Number(v.up || 0); weekDown += Number(v.down || 0);
+        }
+        const monthData = history.months[monthKey] || { up: 0, down: 0 };
+        const monthUsed = Number(monthData.up || 0) + Number(monthData.down || 0);
+        const daysElapsed = nowDate.getDate();
+        const avgDaily = monthUsed / Math.max(1, daysElapsed);
+        const remainingDays = avgDaily > 0 ? remaining / avgDaily : null;
+        const resetDay = Number(d.reset_day || 0);
+        let resetText = "未知";
+        if (resetDay >= 1 && resetDay <= 31) {
+          let resetDate = new Date(nowDate.getFullYear(), nowDate.getMonth(), resetDay);
+          if (resetDate <= nowDate) resetDate = new Date(nowDate.getFullYear(), nowDate.getMonth()+1, resetDay);
+          resetText = Math.max(0, Math.ceil((resetDate - nowDate) / 86400000)) + " 天";
+        }
+        const expiryDays = expiry && !isNaN(expiry.getTime())
+          ? Math.max(0, Math.ceil((expiry - nowDate) / 86400000)) : null;
+        const historyText = "\n\n【流量消耗统计（升级后开始累计）】\n" +
+          "今日：↑ " + fmtGB(history.days[dayKey].up) + " / ↓ " + fmtGB(history.days[dayKey].down) + "\n" +
+          "昨日：↑ " + fmtGB(yesterdayData.up) + " / ↓ " + fmtGB(yesterdayData.down) + "\n" +
+          "近 7 天：↑ " + fmtGB(weekUp) + " / ↓ " + fmtGB(weekDown) + "\n" +
+          "本月：↑ " + fmtGB(monthData.up) + " / ↓ " + fmtGB(monthData.down) + "\n" +
+          "本月日均： " + fmtGB(avgDaily) + "/天\n" +
+          "按本月日均估算剩余流量可用：" + (remainingDays === null ? "数据积累中" : remainingDays.toFixed(1) + " 天") +
+          "\n距离流量重置：" + resetText +
+          "\n距离套餐到期：" + (expiryDays === null ? "未知" : expiryDays + " 天") +
+          "\n流量余量：" + (100-percent).toFixed(1) + "%";
         const expiry = d.expired_at ? new Date(Number(d.expired_at) * 1000) : null;
         const expiryText = expiry && !isNaN(expiry.getTime())
           ? expiry.getFullYear() + "-" + String(expiry.getMonth()+1).padStart(2,"0") + "-" + String(expiry.getDate()).padStart(2,"0")
@@ -81,6 +146,7 @@ if (!token) {
           "已用：" + fmtGB(used) + "（" + percent.toFixed(1) + "%）\n" +
           "上传累计：" + fmtGB(uploaded) + "  下载累计：" + fmtGB(downloaded) + "\n" +
           "到期：" + expiryText + "  重置：每月 " + (d.reset_day || "?") + " 日";
+        subText += historyText;
       } catch (e) {
         subText = "坨坨云数据解析失败：" + e.message;
         finalStyle = "alert";
