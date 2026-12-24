@@ -24,7 +24,7 @@ const fmtGB = n => (Number(n || 0) / 1073741824).toFixed(2) + " GB";
 if (!token) {
   finish("请在模块参数中填写坨坨云 Authorization。", "alert");
 } else if (!apiKey) {
-  finish("请在模块参数中填写 Surge HTTP API 的 X-Key。\n先在 Surge [General] 启用 http-api，例如 你的密钥@127.0.0.1:6171。\n不要把密钥提交到 GitHub。", "alert");
+  finish("请在模块参数中填写 Surge HTTP API 的 X-Key。\n不要把密钥提交到 GitHub。", "alert");
 } else {
   let doneCount = 0;
   let subText = "正在读取坨坨云套餐…";
@@ -75,21 +75,22 @@ if (!token) {
     complete();
   });
 
+  const speedUrl = "https://127.0.0.1:" + apiPort + "/v1/traffic/speed";
   $httpClient.get({
-    url: "http://127.0.0.1:" + apiPort + "/v1/traffic/speed",
+    url: speedUrl,
     headers: { "X-Key": apiKey, "Accept": "application/json" },
-    timeout: 5
+    timeout: 8
   }, (error, response, body) => {
     if (error || !response || response.status !== 200) {
       const statusText = response && response.status ? ("HTTP " + response.status) : "无 HTTP 状态码";
       const errorText = error ? String(error) : "请求未成功";
       const bodyText = body ? String(body).replace(/\\s+/g, " ").slice(0, 240) : "（没有返回内容）";
-      speedText = "【Surge 实时网速】API 请求失败" +
-        "\\n请求地址：http://127.0.0.1:" + apiPort + "/v1/traffic/speed" +
+      speedText = "【Surge 实时网速】HTTPS API 请求失败" +
+        "\\n请求地址：" + speedUrl +
         "\\n状态：" + statusText +
         "\\n错误：" + errorText +
         "\\n返回：" + bodyText +
-        "\\n请把这几行诊断结果截图发来；不要发送 API 密钥。";
+        "\\n请检查 Surge MITM CA 是否已在本机安装并完全信任；不要发送 API 密钥。";
       finalStyle = "alert";
     } else {
       try {
