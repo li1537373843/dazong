@@ -1,0 +1,11 @@
+#!name=坨坨云流量监控
+#!desc=在 Surge 面板查看坨坨云已用流量、剩余流量和到期时间
+#!category=Panels
+#!arguments=authorization
+#!arguments-desc=填写坨坨云登录后 HTTP 请求中的 Authorization 值（仅本机模块参数保存；不要填写 Cookie）
+ 
+[Script]
+TuotuoCloud-Traffic = type=generic,timeout=20,script-path=https://raw.githubusercontent.com/li1537373843/dazong/main/TuotuoCloud-Traffic.js,argument={{{authorization}}}
+
+[Panel]
+TuotuoCloud-Traffic = title="坨坨云流量",content="请配置模块参数中的 Authorization，然后刷新面板。",style=info,script-name=TuotuoCloud-Traffic,update-interval=1800
