@@ -177,42 +177,65 @@ if (!token) {
     complete();
   });
 
-  // Current selected policy. In rule mode, show the main node-selection group decision.
-  let selections = { decisions: {} };
-  try {
-    if ($surge && $surge.selectGroupDetails) selections = $surge.selectGroupDetails() || selections;
-  } catch (_) {}
-  const decisions = selections.decisions || {};
-  const decisionNames = Object.keys(decisions);
-  const mainGroup = decisionNames.find(name => name === "节点选择") ||
-    decisionNames.find(name => /节点|proxy|select/i.test(name)) ||
-    decisionNames[0];
-  const selectedInGroup = mainGroup ? decisions[mainGroup] : null;
-
+  // Current selected policy: use documented HTTP API endpoints.
   apiGet("/v1/outbound", (error, response, body) => {
     if (error || !response || response.status !== 200) {
-      nodeText = "【当前节点】读取出站模式失败；策略组选择：" +
-        (selectedInGroup || "暂无");
+      nodeText = "【当前节点】读取出站模式失败：" +
+        (error || ("HTTP " + (response ? response.status : "无响应")));
       complete();
       return;
     }
     let mode = "unknown";
     try { mode = JSON.parse(body).mode || "unknown"; } catch (_) {}
+    if (mode === "direct") {
+      nodeText = "【当前节点】直连模式";
+      complete();
+      return;
+    }
     if (mode === "proxy") {
       apiGet("/v1/outbound/global", (e2, r2, b2) => {
         let policy = null;
         try { if (!e2 && r2 && r2.status === 200) policy = JSON.parse(b2).policy; } catch (_) {}
-        nodeText = "【当前节点】全局代理模式\n当前策略：" + (policy || selectedInGroup || "未能识别");
+        nodeText = "【当前节点】全局代理模式\n当前策略：" + (policy || "接口未返回策略名");
         complete();
       });
-    } else if (mode === "direct") {
-      nodeText = "【当前节点】直连模式";
-      complete();
-    } else {
-      nodeText = "【当前节点】规则模式\n" +
-        (mainGroup ? mainGroup + "：" + (selectedInGroup || "未选择") : "未发现手动选择策略组") +
-        (decisionNames.length > 1 ? "\n其他选择组：" + decisionNames.filter(n => n !== mainGroup).map(n => n + "：" + decisions[n]).join("；") : "");
-      complete();
+      return;
     }
+    apiGet("/v1/policies", (e3, r3, b3) => {
+      let groups = [];
+      try {
+        const p = JSON.parse(b3 || "{}");
+        groups = Array.isArray(p["policy-groups"]) ? p["policy-groups"] :
+          (Array.isArray(p.policyGroups) ? p.policyGroups : []);
+      } catch (_) {}
+      if (!groups.length) {
+        nodeText = "【当前节点】规则模式\n未能读取策略组列表。";
+        complete();
+        return;
+      }
+      const preferred = groups.filter(name => /节点选择|节点|proxy|select/i.test(name));
+      const candidates = preferred.concat(groups.filter(name => preferred.indexOf(name) < 0));
+      const tryGroup = index => {
+        if (index >= candidates.length) {
+          nodeText = "【当前节点】规则模式\n已读取策略组：" + groups.join("、") +
+            "\n但未能取得手动选择组的当前选项。";
+          complete();
+          return;
+        }
+        const group = candidates[index];
+        apiGet("/v1/policy_groups/select?group_name=" + encodeURIComponent(group), (e4, r4, b4) => {
+          let selected = null;
+          try { if (!e4 && r4 && r4.status === 200) selected = JSON.parse(b4).policy; } catch (_) {}
+          if (selected) {
+            nodeText = "【当前节点】规则模式\n策略组：" + group + "\n当前选中：" + selected;
+            complete();
+          } else {
+            tryGroup(index + 1);
+          }
+        });
+      };
+      tryGroup(0);
+    });
   });
+
 }
