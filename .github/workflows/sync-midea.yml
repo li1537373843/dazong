@@ -18,7 +18,7 @@ jobs:
           UPSTREAM_URL: https://raw.githubusercontent.com/ZenmoFeiShi/Qx/refs/heads/main/midea.js
         run: |
           python3 - <<'PY'
-          import os
+          import os, re
           from pathlib import Path
           import urllib.request
 
@@ -26,25 +26,18 @@ jobs:
           with urllib.request.urlopen(req, timeout=30) as response:
               js = response.read().decode("utf-8")
 
-          replacements = [
+          simple = [
               ("$prefs.valueForKey(MD_STATE_KEY)", "$persistentStore.read(MD_STATE_KEY)"),
               ("$prefs.setValueForKey(JSON.stringify(st), MD_STATE_KEY)", "$persistentStore.write(JSON.stringify(st), MD_STATE_KEY)"),
               ('$notify(MD_NAME, title, body || "")', '$notification.post(MD_NAME, title, body || "")'),
-              ("""$task.fetch(opts).then(res => {
-                      if (settled) return;
-                      settled = true;
-                      clearTimeout(timer);
-                      const body = (res && res.body) || "";
-                      let json = null;
-                      try { json = JSON.parse(body); } catch (e) { json = null; }
-                      resolve({ status: res && res.statusCode, json: json, body: body });
-                  }, err => {
-                      if (settled) return;
-                      settled = true;
-                      clearTimeout(timer);
-                      reject(new Error(mdError(err)));
-                  });""",
-               """$httpClient.post(opts, (err, response, data) => {
+          ]
+          for old, new in simple:
+              if old not in js:
+                  raise SystemExit("Upstream API anchor missing: " + old)
+              js = js.replace(old, new, 1)
+
+          fetch_pattern = r"\$task\.fetch\(opts\)\.then\(res => \{[\s\S]*?\n\s{8}\}\);"
+          fetch_replacement = """$httpClient.post(opts, (err, response, data) => {
                       if (settled) return;
                       settled = true;
                       clearTimeout(timer);
@@ -53,24 +46,13 @@ jobs:
                       let json = null;
                       try { json = JSON.parse(body); } catch (e) { json = null; }
                       resolve({ status: response && response.status, json: json, body: body });
-                  });"""),
-              ("""if (typeof $response !== "undefined" && $response) {
-              try { mdCaptureLogin(); } catch (e) { mdLog("登录响应保存失败：" + mdError(e)); }
-              $done({});
-          } else if (typeof $request !== "undefined" && $request) {
-              try { mdCaptureRequest($request); } catch (e) { mdLog("请求保存失败：" + mdError(e)); }
-              $done({});
-          } else if (typeof $task !== "undefined" && $task) {
-              mdTask().catch(e => {
-                  mdLog("任务异常：" + mdError(e));
-                  mdNotify("签到异常", mdError(e));
-              }).then(() => {
-                  if (typeof $done === "function") $done({});
-              });
-          } else if (typeof $done === "function") {
-              $done({});
-          }""",
-               """if (typeof $response !== "undefined" && $response) {
+                  });"""
+          js, count = re.subn(fetch_pattern, lambda _: fetch_replacement, js, count=1)
+          if count != 1:
+              raise SystemExit("Could not safely adapt upstream HTTP request API")
+
+          tail_pattern = r'if \(typeof \$response !== "undefined" && \$response\) \{[\s\S]*$'
+          tail_replacement = """if (typeof $response !== "undefined" && $response) {
               try { mdCaptureLogin(); } catch (e) { mdLog("登录响应保存失败：" + mdError(e)); }
               $done({ body: $response.body });
           } else if (typeof $request !== "undefined" && $request) {
@@ -83,13 +65,11 @@ jobs:
               }).then(() => {
                   if (typeof $done === "function") $done({});
               });
-          }""")
-          ]
-
-          for old, new in replacements:
-              if old not in js:
-                  raise SystemExit("Upstream API anchor missing; refusing incomplete conversion: " + old[:80])
-              js = js.replace(old, new, 1)
+          }
+          """
+          js, count = re.subn(tail_pattern, lambda _: tail_replacement, js, count=1)
+          if count != 1:
+              raise SystemExit("Could not safely adapt upstream script entry point")
 
           for forbidden in ("$prefs.", "$task.fetch", "$notify(", "typeof $task"):
               if forbidden in js:
