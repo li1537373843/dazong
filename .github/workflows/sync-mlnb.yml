@@ -1,0 +1,68 @@
+name: Sync MLNB upstream and adapt for Surge
+
+on:
+  schedule:
+    - cron: "15 0 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Fetch and adapt upstream script
+        env:
+          UPSTREAM_URL: https://raw.githubusercontent.com/ZenmoFeiShi/Qx/refs/heads/main/mlnb.js
+        run: |
+          python3 - <<'PY'
+          import os
+          import re
+          import urllib.request
+          from pathlib import Path
+
+          url = os.environ["UPSTREAM_URL"]
+          req = urllib.request.Request(url, headers={"User-Agent": "MLNB-Surge-Updater"})
+          with urllib.request.urlopen(req, timeout=30) as response:
+              js = response.read().decode("utf-8")
+
+          js = re.sub(r"^//2026/12/25[\s\S]*?\*/\s*", "// 茉莉奶白 Surge 6.x 适配版；业务逻辑跟随上游，运行接口适配 Surge。\n", js, count=1)
+          replacements = {
+              "$prefs.valueForKey(MLNB_KEY)": "$persistentStore.read(MLNB_KEY)",
+              "$prefs.setValueForKey(JSON.stringify(clean), MLNB_KEY)": "$persistentStore.write(JSON.stringify(clean), MLNB_KEY)",
+              "$notify(MLNB_NAME, sub || \"\", body || \"\")": "$notification.post(MLNB_NAME, sub || \"\", body || \"\")",
+              "const res = await $task.fetch(opts);": """const res = await new Promise((resolve, reject) => {
+                  const requestMethod = String(method || "GET").toLowerCase();
+                  const requestFn = $httpClient[requestMethod] || $httpClient.post;
+                  requestFn.call($httpClient, opts, (error, response, data) => {
+                      if (error) return reject(error);
+                      resolve({
+                          statusCode: response && response.status,
+                          body: data == null ? "" : data
+                      });
+                  });
+              });"""
+          }
+          for old, new in replacements.items():
+              if old not in js:
+                  raise SystemExit("Upstream API anchor not found; refusing incomplete conversion: " + old[:80])
+              js = js.replace(old, new)
+          for forbidden in ("$prefs", "$task.fetch", "$notify("):
+              if forbidden in js:
+                  raise SystemExit("Unconverted Quantumult X API remains: " + forbidden)
+          Path("mlnb.js").write_text(js, encoding="utf-8")
+          PY
+      - name: Commit if changed
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add mlnb.js
+          if git diff --cached --quiet; then
+            echo "No upstream changes."
+          else
+            git commit -m "Sync and adapt MLNB upstream script"
+            git push
+          fi
