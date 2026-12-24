@@ -1,12 +1,11 @@
-#!name=坨坨云流量监控
-#!desc=在 Surge 面板查看坨坨云已用流量、剩余流量和到期时间
+#!name=坨坨云流量与实时网速
+#!desc=查看坨坨云套餐流量、到期时间，以及 Surge 实时总上传下载速率和 30 秒曲线
 #!category=Panels
-#!arguments=authorization
-#!arguments-desc=填写坨坨云登录后 HTTP 请求中的 Authorization 值（仅本机模块参数保存；不要填写 Cookie）
- 
+#!arguments=authorization,http_api_key,http_api_port
+#!arguments-desc=依次填写坨坨云 Authorization、Surge HTTP API X-Key、HTTP API 端口（默认 6171）
+
 [Script]
-TuotuoCloud-Traffic = type=generic,timeout=20,script-path=https://raw.githubusercontent.com/li1537373843/dazong/main/TuotuoCloud-Traffic.js,argument={{{authorization}}}
+TuotuoCloud-Traffic = type=generic,timeout=20,script-path=https://raw.githubusercontent.com/li1537373843/dazong/main/TuotuoCloud-Traffic.js,argument={{{authorization}}},{{{http_api_key}}},{{{http_api_port}}}
 
 [Panel]
-TuotuoCloud-Traffic = title="坨坨云流量",content="请配置模块参数中的 Authorization，然后刷新面板。",style=info,script-name=TuotuoCloud-Traffic,update-interval=1800
-TuotuoCloud-NodeSpeed = title="坨坨云当前节点速率",content="正在读取 Surge 当前节点及独立流量统计。",style=info,script-name=TuotuoCloud-Traffic,update-interval=5
+TuotuoCloud-Traffic = title="坨坨云流量与网速",content="请配置机场 Authorization 和 Surge HTTP API 参数后刷新。",style=info,script-name=TuotuoCloud-Traffic,update-interval=5
