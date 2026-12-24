@@ -64,8 +64,7 @@ if ($input && $input.panelName === "TuotuoCloud-NodeSpeed") {
       finishNode(content, "good");
     });
   }
-  return;
-}
+} else {
 
 const token = ($argument || "").trim();
 const finish = (content, style) => $done({
@@ -139,4 +138,6 @@ if (!token) {
       "更新：" + new Date().toLocaleString();
     finish(content, remaining <= total * 0.1 ? "alert" : "good");
   });
+}
+
 }
