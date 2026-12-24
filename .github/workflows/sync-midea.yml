@@ -1,0 +1,110 @@
+name: Sync Midea upstream and adapt for Surge
+
+on:
+  schedule:
+    - cron: "20 0 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch and adapt upstream script
+        env:
+          UPSTREAM_URL: https://raw.githubusercontent.com/ZenmoFeiShi/Qx/refs/heads/main/midea.js
+        run: |
+          python3 - <<'PY'
+          import os
+          from pathlib import Path
+          import urllib.request
+
+          req = urllib.request.Request(os.environ["UPSTREAM_URL"], headers={"User-Agent": "Midea-Surge-Updater"})
+          with urllib.request.urlopen(req, timeout=30) as response:
+              js = response.read().decode("utf-8")
+
+          replacements = [
+              ("$prefs.valueForKey(MD_STATE_KEY)", "$persistentStore.read(MD_STATE_KEY)"),
+              ("$prefs.setValueForKey(JSON.stringify(st), MD_STATE_KEY)", "$persistentStore.write(JSON.stringify(st), MD_STATE_KEY)"),
+              ('$notify(MD_NAME, title, body || "")', '$notification.post(MD_NAME, title, body || "")'),
+              ("""$task.fetch(opts).then(res => {
+                      if (settled) return;
+                      settled = true;
+                      clearTimeout(timer);
+                      const body = (res && res.body) || "";
+                      let json = null;
+                      try { json = JSON.parse(body); } catch (e) { json = null; }
+                      resolve({ status: res && res.statusCode, json: json, body: body });
+                  }, err => {
+                      if (settled) return;
+                      settled = true;
+                      clearTimeout(timer);
+                      reject(new Error(mdError(err)));
+                  });""",
+               """$httpClient.post(opts, (err, response, data) => {
+                      if (settled) return;
+                      settled = true;
+                      clearTimeout(timer);
+                      if (err) return reject(new Error(mdError(err)));
+                      const body = data || "";
+                      let json = null;
+                      try { json = JSON.parse(body); } catch (e) { json = null; }
+                      resolve({ status: response && response.status, json: json, body: body });
+                  });"""),
+              ("""if (typeof $response !== "undefined" && $response) {
+              try { mdCaptureLogin(); } catch (e) { mdLog("登录响应保存失败：" + mdError(e)); }
+              $done({});
+          } else if (typeof $request !== "undefined" && $request) {
+              try { mdCaptureRequest($request); } catch (e) { mdLog("请求保存失败：" + mdError(e)); }
+              $done({});
+          } else if (typeof $task !== "undefined" && $task) {
+              mdTask().catch(e => {
+                  mdLog("任务异常：" + mdError(e));
+                  mdNotify("签到异常", mdError(e));
+              }).then(() => {
+                  if (typeof $done === "function") $done({});
+              });
+          } else if (typeof $done === "function") {
+              $done({});
+          }""",
+               """if (typeof $response !== "undefined" && $response) {
+              try { mdCaptureLogin(); } catch (e) { mdLog("登录响应保存失败：" + mdError(e)); }
+              $done({ body: $response.body });
+          } else if (typeof $request !== "undefined" && $request) {
+              try { mdCaptureRequest($request); } catch (e) { mdLog("请求保存失败：" + mdError(e)); }
+              $done({});
+          } else {
+              mdTask().catch(e => {
+                  mdLog("任务异常：" + mdError(e));
+                  mdNotify("签到异常", mdError(e));
+              }).then(() => {
+                  if (typeof $done === "function") $done({});
+              });
+          }""")
+          ]
+
+          for old, new in replacements:
+              if old not in js:
+                  raise SystemExit("Upstream API anchor missing; refusing incomplete conversion: " + old[:80])
+              js = js.replace(old, new, 1)
+
+          for forbidden in ("$prefs.", "$task.fetch", "$notify(", "typeof $task"):
+              if forbidden in js:
+                  raise SystemExit("Unconverted Quantumult X API remains: " + forbidden)
+
+          Path("midea.js").write_text(js, encoding="utf-8")
+          PY
+      - name: Commit if changed
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add midea.js
+          if git diff --cached --quiet; then
+            echo "No upstream changes."
+          else
+            git commit -m "Sync and adapt Midea upstream script"
+            git push
+          fi
