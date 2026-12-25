@@ -146,20 +146,47 @@ async function main() {
     request("/v1/requests/recent", key).catch(e => ({_error:String(e)})),
     request("/v1/policy_groups", key).catch(e => ({_error:String(e)})),
     request("/v1/outbound/global", key).catch(e => ({_error:String(e)})),
+    request("/v1/policies", key).catch(e => ({_error:String(e)})),
     rawRequest("/v1/metrics", key).catch(e => null)
   ]);
-  const [out, traffic, activeData, recentData, groupsData, globalData, metrics] = tasks;
+  const [out, traffic, activeData, recentData, groupsData, globalData, policiesData, metrics] = tasks;
   const ok = !out._error;
   const active = listOf(activeData);
   const recentId = firstRequestId(recentData);
+  // Official API exposes group names in /v1/policies; select endpoint returns the
+  // current member for select-type groups. Automatic groups may not return a selection.
+  const groupNames = Array.isArray(policiesData["policy-groups"]) ? policiesData["policy-groups"] :
+    listOf(groupsData, ["groups","policy-groups","items"]).map(x => typeof x === "string" ? x : value(x, ["name","group_name"])).filter(Boolean);
+  const groupSelections = await Promise.all(groupNames.map(async name => {
+    try {
+      const d = await request("/v1/policy_groups/select?group_name=" + encodeURIComponent(name), key);
+      return d && d.policy ? {name:name, policy:d.policy} : null;
+    } catch (_) { return null; }
+  }));
+  const selectedGroups = groupSelections.filter(Boolean);
 
   // Header
   txt(ok ? "SURGE  ●" : "SURGE  ● API 异常", 12, ok ? K.green : K.red, true);
   const mode = modeName(out);
   const node = currentPolicy(out, globalData);
   txt(mode + "   ·   " + new Date().toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"}), 8, K.muted);
-  txt("当前策略 / 节点：" + node, 8, K.blue, true);
-  gap(3);
+  txt("全局代理策略：" + (mode === "全局代理" ? node : "规则按匹配策略组分流"), 8, K.blue, true);
+  gap(2);
+  txt("策略组  " + (policiesData._error ? "读取失败" : groupNames.length + " 组"), 8, K.white, true);
+  const preferredGroups = ["节点选择", "谷歌服务", "苹果服务", "油管视频", "电报信息", "智能助理"];
+  const orderedSelections = selectedGroups.slice().sort((a,b) => {
+    const ai = preferredGroups.indexOf(a.name), bi = preferredGroups.indexOf(b.name);
+    return (ai < 0 ? 999 : ai) - (bi < 0 ? 999 : bi);
+  });
+  const showSelections = orderedSelections.slice(0, 3);
+  if (showSelections.length) {
+    for (const item of showSelections) txt("  " + item.name + "  →  " + item.policy, 8, K.blue);
+  } else {
+    txt("  当前组选择信息暂不可用（自动策略组不一定有手动选项）", 7, K.muted);
+  }
+  const hiddenGroups = Math.max(0, groupNames.length - showSelections.length);
+  if (hiddenGroups) txt("  其余 " + hiddenGroups + " 组 · 点击进入控制中心查看", 7, K.muted);
+  gap(2);
   rule();
 
   // Traffic totals - prefer /v1/traffic JSON, fall back to Prometheus counters.
@@ -186,8 +213,6 @@ async function main() {
 
   // Request ID and runtime
   txt("请求编号   " + recentId + "       运行时长   " + (uptime === null ? "—" : duration(uptime)), 10, K.white, true);
-  const groups = listOf(groupsData, ["groups","policy-groups","items"]);
-  txt("策略组数量   " + (groupsData._error ? "—" : groups.length) + " 组", 8, K.muted);
   gap(4);
   rule();
 
