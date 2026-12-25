@@ -44,55 +44,43 @@ async function buildWidget(){
  let s=null,err="";
  try{s=await snapshot();}catch(e){err=String(e);}
  if(!s)s=readJSON(KEY_LAST,null);
- const w=new ListWidget();
- w.backgroundColor=new Color("#0D1420");
- w.setPadding(11,11,10,11);
- w.url=URLScheme.forRunningScript();
- const card=(parent,bg)=>{const x=parent.addStack();x.backgroundColor=new Color(bg);x.cornerRadius=10;x.setPadding(7,8,7,8);return x;};
- const label=(parent,str,size,color,bold=false)=>{const t=parent.addText(String(str??"—"));t.font=bold?Font.boldSystemFont(size):Font.systemFont(size);t.textColor=new Color(color);t.lineLimit=1;return t;};
- const metricCard=(parent,caption,value,accent)=>{const c=card(parent,"#182536");c.layoutVertically();label(c,caption,9,"#A9B8CA");c.addSpacer(3);label(c,value,15,accent,true);return c;};
- const twoCol=(parent,left,right)=>{const row=parent.addStack();row.layoutHorizontally();row.spacing=7;const a=row.addStack();a.layoutVertically();a.size=new Size(0,0);left(a);row.addSpacer(0);const b=row.addStack();b.layoutVertically();b.size=new Size(0,0);right(b);};
- const header=w.addStack();header.layoutHorizontally();header.centerAlignContent();
- label(header,"◉",15,"#62B5FF",true);header.addSpacer(5);
- label(header,"LOON-STYLE  /  SURGE RADAR",11,"#F1F5FA",true);header.addSpacer();
- label(header,s?"● ONLINE":"● OFFLINE",9,s?"#39D98A":"#FF7373",true);
- w.addSpacer(8);
- if(!s){label(w,err||"请打开脚本设置 Surge API",10,"#FFB454");w.refreshAfterDate=new Date(Date.now()+300000);return w;}
- const v=traffic(s);
- const mode={rule:"规则分流",proxy:"全局代理",direct:"全局直连"}[s.outbound?.mode]||"状态未知";
- const row=w.addStack();row.layoutHorizontally();row.spacing=6;
- metricCard(row,"↓ DOWNLOAD",fmtBytes(v.down),"#65B7FF");
- metricCard(row,"↑ UPLOAD",fmtBytes(v.up),"#FFB454");
- metricCard(row,"MEMORY",fmtBytes(v.memory),"#B69CFF");
- w.addSpacer(6);
- const live=card(w,"#182536");live.layoutHorizontally();live.centerAlignContent();
- label(live,"实时",9,"#9FB0C4",true);live.addSpacer(7);
- label(live,"↓ "+fmtSpeed(s.speed?.in),10,"#65B7FF",true);live.addSpacer();
- label(live,"↑ "+fmtSpeed(s.speed?.out),10,"#FFB454",true);
- w.addSpacer(6);
- const columns=w.addStack();columns.layoutHorizontally();columns.spacing=7;
- const left=columns.addStack();left.layoutVertically();left.spacing=4;
- const right=columns.addStack();right.layoutVertically();right.spacing=4;
- const section=(parent,title)=>{label(parent,title,9,"#72B8FF",true);};
- section(left,"运行状态");
- label(left,"模式  "+mode,9,"#E8EEF6");
- label(left,"运行  "+fmtDuration(v.uptime),9,"#B9C6D5");
- label(left,"活跃请求  "+(v.active??"—")+"   DNS "+(v.dns??"—"),9,"#B9C6D5");
- left.addSpacer(3);section(left,"策略选择");
- for(const x of s.selections.slice(0,3))label(left,x.group+"  ›  "+x.policy,9,"#E8EEF6");
- if(!s.selections.length)label(left,"暂未读取到策略",9,"#8D9CAF");
- section(right,"节点流量排行");
- for(const x of v.ranking.slice(0,3))label(right,x.name+"  ↓"+fmtBytes(x.down),9,"#E8EEF6");
- if(!v.ranking.length)label(right,"当前版本未提供策略流量",9,"#8D9CAF");
- right.addSpacer(3);section(right,"请求监控");
- const rec=extractList(s.recent,["requests","items"]),act=extractList(s.active,["requests","items"]),last=rec[0]||{};
- label(right,"活动连接  "+act.length,9,"#B9C6D5");
- label(right,String(last.host||last.URL||last.url||"暂无最近请求").slice(0,30),9,"#B9C6D5");
+ const w=new ListWidget();w.backgroundColor=new Color("#0D1420");w.setPadding(10,10,9,10);w.url=URLScheme.forRunningScript();
+ const label=(p,str,size,color,bold=false,lines=2)=>{const t=p.addText(String(str??"—"));t.font=bold?Font.boldSystemFont(size):Font.systemFont(size);t.textColor=new Color(color);t.lineLimit=lines;return t;};
+ const card=(p)=>{const c=p.addStack();c.backgroundColor=new Color("#182536");c.cornerRadius=9;c.setPadding(6,7,6,7);c.layoutVertically();return c;};
+ const heading=(p,str)=>label(p,str,9,"#72B8FF",true,1);
+ const metric=(p,title,value,color)=>{const c=card(p);label(c,title,8,"#9EADBF",true,1);c.addSpacer(2);label(c,value,12,color,true,2);};
+ const sectionLine=(p,str)=>label(p,str,9,"#E1E9F2",false,2);
+ const fit=(str,max=36)=>{str=String(str??"—");return str.length>max?str.slice(0,max-1)+"…":str;};
+ const header=w.addStack();header.layoutHorizontally();header.centerAlignContent();label(header,"◉",14,"#62B5FF",true,1);header.addSpacer(5);label(header,"SURGE RADAR",11,"#F1F5FA",true,1);header.addSpacer();label(header,s?"● ONLINE":"● OFFLINE",9,s?"#39D98A":"#FF7373",true,1);
+ w.addSpacer(7);
+ if(!s){label(w,err||"请打开脚本设置 Surge API",10,"#FFB454",false,3);w.refreshAfterDate=new Date(Date.now()+300000);return w;}
+ const v=traffic(s),mode={rule:"规则分流",proxy:"全局代理",direct:"全局直连"}[s.outbound?.mode]||"状态未知";
+ const r1=w.addStack();r1.layoutHorizontally();r1.spacing=6;
+ metric(r1,"↓ 累计下载",fmtBytes(v.down),"#65B7FF");metric(r1,"↑ 累计上传",fmtBytes(v.up),"#FFB454");
  w.addSpacer(5);
- const footer=w.addStack();footer.layoutHorizontally();label(footer,"SURGE 6.x  ·  "+new Date(s.at).toLocaleTimeString(),8,"#75869B");footer.addSpacer();label(footer,"点击打开控制中心  ↗",8,"#75869B");
- if(err)label(w,"部分接口不可用："+err.slice(0,65),8,"#FFB454");
- w.refreshAfterDate=new Date(Date.now()+300000);
- return w;
+ const r2=w.addStack();r2.layoutHorizontally();r2.spacing=6;
+ metric(r2,"实时下载",fmtSpeed(s.speed?.in),"#65B7FF");metric(r2,"实时上传",fmtSpeed(s.speed?.out),"#FFB454");
+ w.addSpacer(5);
+ const r3=w.addStack();r3.layoutHorizontally();r3.spacing=6;
+ metric(r3,"内存占用",fmtBytes(v.memory),"#B69CFF");metric(r3,"运行时长",fmtDuration(v.uptime),"#39D98A");
+ w.addSpacer(7);
+ const body=w.addStack();body.layoutHorizontally();body.spacing=9;
+ const left=body.addStack();left.layoutVertically();left.spacing=3;
+ const right=body.addStack();right.layoutVertically();right.spacing=3;
+ heading(left,"运行状态");sectionLine(left,"模式："+mode);sectionLine(left,"活跃请求："+(v.active??"—"));sectionLine(left,"DNS 缓存："+(v.dns??"—"));
+ left.addSpacer(4);heading(left,"策略组");
+ for(const x of s.selections.slice(0,4)){sectionLine(left,fit(x.group,18));sectionLine(left,"↳ "+fit(x.policy,18));}
+ if(!s.selections.length)sectionLine(left,"暂无策略数据");
+ heading(right,"节点流量排行");
+ for(const x of v.ranking.slice(0,4)){sectionLine(right,fit(x.name,18));label(right,"↓"+fmtBytes(x.down)+"  ↑"+fmtBytes(x.up),8,"#AAB9CA",false,2);}
+ if(!v.ranking.length)sectionLine(right,"暂无策略流量数据");
+ right.addSpacer(4);heading(right,"最近请求");
+ const rec=extractList(s.recent,["requests","items"]),act=extractList(s.active,["requests","items"]),last=rec[0]||{};
+ sectionLine(right,"活动连接："+act.length);sectionLine(right,fit(last.host||last.URL||last.url||"暂无请求",34));
+ w.addSpacer(5);
+ const foot=w.addStack();foot.layoutHorizontally();label(foot,"Surge 6.x  ·  "+new Date(s.at).toLocaleTimeString(),8,"#75869B",false,1);foot.addSpacer();label(foot,"点击查看详情 ↗",8,"#75869B",false,1);
+ if(err)label(w,"部分接口不可用："+fit(err,65),8,"#FFB454",false,2);
+ w.refreshAfterDate=new Date(Date.now()+300000);return w;
 }
 
 async function msg(title,message){const a=new Alert();a.title=title;a.message=String(message).slice(0,3500);a.addAction("好");await a.present();}
