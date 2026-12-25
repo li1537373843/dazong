@@ -11,15 +11,17 @@ const CFG = {
 };
 const C = { bg:"#101722", text:"#F3F6FA", muted:"#8D9BAD", blue:"#56B9FF", green:"#42D69A", orange:"#FFB65C", red:"#FF7777", track:"#2B394B", line:"#273548" };
 
-// 将文字添加到指定容器；若容器不支持 addText，则在该容器内新建 Stack，保持原有布局层级。
+// 所有文本统一由 ListWidget 根容器创建。Scriptable 的嵌套 Stack 在部分版本/上下文中不支持 addText。
+let ROOT_WIDGET = null;
 const txt = (p,v,size=10,color=C.text,bold=false) => {
-  let host=p;
-  if (!host || typeof host.addText !== "function") {
-    if (!host || typeof host.addStack !== "function") throw new Error("当前容器不支持添加文字");
-    host=host.addStack();
-    host.layoutVertically();
+  if (!ROOT_WIDGET || typeof ROOT_WIDGET.addText !== "function") {
+    throw new Error("ListWidget 文本容器尚未初始化");
   }
-  const t=host.addText(String(v)); t.font=bold?Font.boldSystemFont(size):Font.systemFont(size); t.textColor=new Color(color); t.lineLimit=1; return t;
+  const t=ROOT_WIDGET.addText(String(v));
+  t.font=bold?Font.boldSystemFont(size):Font.systemFont(size);
+  t.textColor=new Color(color);
+  t.lineLimit=1;
+  return t;
 };
 const gb = n => (Number(n||0)/1073741824).toFixed(2)+" GB";
 const rate = n => {
@@ -56,7 +58,7 @@ async function nodeInfo(h){
   return {mode:"规则模式",group:"策略组",node:"暂未读取到"};
 }
 async function build(){
-  const w=new ListWidget(); w.backgroundColor=new Color(C.bg); w.setPadding(12,14,12,14); w.url="scriptable:///run?scriptName=Surge%20%E5%85%A8%E5%8A%9F%E8%83%BD%E6%8E%A7%E5%88%B6%E4%B8%AD%E5%BF%83";
+  const w=new ListWidget(); ROOT_WIDGET=w; w.backgroundColor=new Color(C.bg); w.setPadding(12,14,12,14); w.url="scriptable:///run?scriptName=Surge%20%E5%85%A8%E5%8A%9F%E8%83%BD%E6%8E%A7%E5%88%B6%E4%B8%AD%E5%BF%83";
   const cr=credentials();
   if(!cr){txt(w,"需要先设置连接信息",13,C.text,true);w.addSpacer(5);txt(w,"点击组件打开「Surge 全功能控制中心」",9,C.muted);txt(w,"在设置中填写 X-Key 和坨坨云 Authorization",8,C.muted);w.refreshAfterDate=new Date(Date.now()+CFG.refreshMinutes*60000);return w;}
   const h={"X-Key":cr.key};
@@ -93,5 +95,5 @@ async function build(){
   w.refreshAfterDate=new Date(Date.now()+CFG.refreshMinutes*60000);return w;
 }
 try{const w=await build();if(config.runsInWidget)Script.setWidget(w);else await w.presentMedium();}
-catch(e){const w=new ListWidget(); w.backgroundColor=new Color(C.bg);w.setPadding(16,16,16,16);txt(w,"组件运行失败",14,C.red,true);txt(w,String(e),9,C.text);if(config.runsInWidget)Script.setWidget(w);else await w.presentMedium();}
+catch(e){const w=new ListWidget(); ROOT_WIDGET=w; w.backgroundColor=new Color(C.bg);w.setPadding(16,16,16,16);txt(w,"组件运行失败",14,C.red,true);txt(w,String(e),9,C.text);if(config.runsInWidget)Script.setWidget(w);else await w.presentMedium();}
 Script.complete();
