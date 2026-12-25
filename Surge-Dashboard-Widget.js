@@ -29,18 +29,23 @@ function txt(s, size, color, bold) {
   return t;
 }
 function pair(left, right) {
-  const a = String(left || "");
-  const b = String(right || "");
-  const width = 34;
-  const leftText = a.length > width ? a.slice(0, width - 1) + "…" : a;
-  const rightText = b.length > width ? b.slice(0, width - 1) + "…" : b;
-  const spaces = Math.max(2, width - leftText.length);
-  const t = w.addText(leftText + " ".repeat(spaces) + rightText);
-  t.font = Font.mediumMonospacedSystemFont(7);
-  t.textColor = new Color(K.white);
-  t.lineLimit = 1;
-  t.minimumScaleFactor = 0.55;
-  return t;
+  // 真正的水平双列：左右各自占用 WidgetStack 的布局空间，不靠空格模拟对齐。
+  const row = w.addStack();
+  row.layoutHorizontally();
+  row.centerAlignContent();
+  const a = row.addText(String(left || ""));
+  a.font = Font.mediumSystemFont(7);
+  a.textColor = new Color(K.white);
+  a.lineLimit = 1;
+  a.minimumScaleFactor = 0.55;
+  row.addSpacer(8);
+  const b = row.addText(String(right || ""));
+  b.font = Font.mediumSystemFont(7);
+  b.textColor = new Color(K.blue);
+  b.lineLimit = 1;
+  b.minimumScaleFactor = 0.55;
+  b.rightAlignText = true;
+  return row;
 }
 function gap(n) { w.addSpacer(n === undefined ? 3 : n); }
 function rule() {
