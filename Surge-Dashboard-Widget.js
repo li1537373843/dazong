@@ -28,6 +28,20 @@ function txt(s, size, color, bold) {
   t.minimumScaleFactor = 0.65;
   return t;
 }
+function pair(left, right) {
+  const a = String(left || "");
+  const b = String(right || "");
+  const width = 34;
+  const leftText = a.length > width ? a.slice(0, width - 1) + "…" : a;
+  const rightText = b.length > width ? b.slice(0, width - 1) + "…" : b;
+  const spaces = Math.max(2, width - leftText.length);
+  const t = w.addText(leftText + " ".repeat(spaces) + rightText);
+  t.font = Font.mediumMonospacedSystemFont(7);
+  t.textColor = new Color(K.white);
+  t.lineLimit = 1;
+  t.minimumScaleFactor = 0.55;
+  return t;
+}
 function gap(n) { w.addSpacer(n === undefined ? 3 : n); }
 function rule() {
   const t = w.addText("────────────────────────────────");
@@ -165,55 +179,56 @@ async function main() {
   }));
   const selectedGroups = groupSelections.filter(Boolean);
 
-  // Header
-  txt(ok ? "SURGE  ●" : "SURGE  ● API 异常", 12, ok ? K.green : K.red, true);
+  // 双列仪表盘：用一行文本承载左右两组数据，避免 WidgetStack API 兼容问题。
+  txt(ok ? "SURGE  ●  实时状态" : "SURGE  ●  API 异常", 12, ok ? K.green : K.red, true);
   const mode = modeName(out);
   const node = currentPolicy(out, globalData);
-  txt(mode + "   ·   " + new Date().toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"}), 8, K.muted);
-  txt("全局代理策略：" + (mode === "全局代理" ? node : "规则按匹配策略组分流"), 8, K.blue, true);
-  gap(2);
-  txt("策略组  " + (policiesData._error ? "读取失败" : groupNames.length + " 组"), 8, K.white, true);
+  pair("模式  " + mode, "全局策略  " + (mode === "全局代理" ? node : "规则自动分流"));
+  const proxies = Array.isArray(policiesData.proxies) ? policiesData.proxies : [];
+  pair("策略组  " + groupNames.length + " 组", "节点/策略  " + proxies.length + " 个");
   const preferredGroups = ["节点选择", "谷歌服务", "苹果服务", "油管视频", "电报信息", "智能助理"];
   const orderedSelections = selectedGroups.slice().sort((a,b) => {
     const ai = preferredGroups.indexOf(a.name), bi = preferredGroups.indexOf(b.name);
     return (ai < 0 ? 999 : ai) - (bi < 0 ? 999 : bi);
   });
-  const showSelections = orderedSelections.slice(0, 3);
+  const showSelections = orderedSelections.slice(0, 4);
   if (showSelections.length) {
-    for (const item of showSelections) txt("  " + item.name + "  →  " + item.policy, 8, K.blue);
+    for (let i = 0; i < showSelections.length; i += 2) {
+      const a = showSelections[i];
+      const b = showSelections[i + 1];
+      pair(a.name + " → " + a.policy, b ? b.name + " → " + b.policy : " ");
+    }
   } else {
-    txt("  当前组选择信息暂不可用（自动策略组不一定有手动选项）", 7, K.muted);
+    pair("策略组选择", "自动策略/暂不可读取");
   }
-  const hiddenGroups = Math.max(0, groupNames.length - showSelections.length);
-  if (hiddenGroups) txt("  其余 " + hiddenGroups + " 组 · 点击进入控制中心查看", 7, K.muted);
+  if (groupNames.length > showSelections.length) {
+    pair("已显示 " + showSelections.length + " 组", "其余 " + (groupNames.length - showSelections.length) + " 组在控制中心");
+  }
   gap(2);
   rule();
 
-  // Traffic totals - prefer /v1/traffic JSON, fall back to Prometheus counters.
+  // Traffic totals
   let down = value(traffic, ["download","in","total_download","received","download_bytes"]);
   let up = value(traffic, ["upload","out","total_upload","sent","upload_bytes"]);
   if (down === null) down = metric(metrics, s => (s.includes("interface") || s.includes("traffic")) && (s.includes("received") || s.includes("download") || s.includes("in_bytes")));
   if (up === null) up = metric(metrics, s => (s.includes("interface") || s.includes("traffic")) && (s.includes("sent") || s.includes("upload") || s.includes("out_bytes")));
-  txt("累计下行   " + (down === null ? "—" : bytes(down)) + "       累计上行   " + (up === null ? "—" : bytes(up)), 10, K.white, true);
-  gap(4);
-  rule();
+  pair("累计下行  " + (down === null ? "—" : bytes(down)), "累计上行  " + (up === null ? "—" : bytes(up)));
 
-  // Memory / connections
+  // Memory / uptime / connections
   let memory = metricExact(metrics, ["process_resident_memory_bytes","surge_memory_bytes","memory_usage_bytes"]);
   if (memory === null) memory = metric(metrics, s => s.includes("memory") && (s.includes("bytes") || s.includes("resident")));
   let uptime = metricExact(metrics, ["process_uptime_seconds","surge_uptime_seconds","uptime_seconds"]);
   if (uptime === null) uptime = metric(metrics, s => s.includes("uptime_seconds"));
   if (uptime === null) {
-    const start = metric(metrics, s => s.includes("process_start_time_seconds"));
-    if (start !== null) uptime = Date.now()/1000 - start;
+    const startTime = metric(metrics, s => s.includes("process_start_time_seconds"));
+    if (startTime !== null) uptime = Date.now()/1000 - startTime;
   }
-  txt("内存占用   " + (memory === null ? "—" : bytes(memory)) + "       活跃连接   " + (activeData._error ? "读取失败" : active.length), 10, K.blue, true);
-  gap(4);
-  rule();
-
-  // Request ID and runtime
-  txt("请求编号   " + recentId + "       运行时长   " + (uptime === null ? "—" : duration(uptime)), 10, K.white, true);
-  gap(4);
+  pair("内存占用  " + (memory === null ? "—" : bytes(memory)), "活跃连接  " + (activeData._error ? "读取失败" : active.length));
+  pair("运行时长  " + (uptime === null ? "—" : duration(uptime)), "最近请求号  " + recentId);
+  const latestActive = active.length ? active[0] : null;
+  const activeHost = latestActive ? value(latestActive, ["hostname","host","domain","url","destination","request"]) : null;
+  pair("活动请求  " + (activeData._error ? "不可用" : active.length + " 条"), "目标  " + (activeHost || "暂无活动请求"));
+  gap(2);
   rule();
 
   // Airport subscription
@@ -231,19 +246,23 @@ async function main() {
       const total = Number(d.transfer_enable || 0);
       const used = Number(d.u || 0) + Number(d.d || 0);
       const remain = Math.max(0, total - used);
+      const percent = total > 0 ? Math.min(100, Math.max(0, used / total * 100)) : 0;
       const airportName = value(d, ["plan_name","name","remark","plan","product_name"]) || "机场套餐";
-      txt("机场  ·  " + airportName, 9, K.violet, true);
-      txt("剩余 " + bytes(remain) + "    已用 " + bytes(used) + " / " + bytes(total), 10, K.green, true);
-      txt("到期时间   " + dateString(d.expired_at), 8, K.muted);
+      pair("机场套餐  " + airportName, "流量使用  " + percent.toFixed(1) + "%");
+      pair("剩余流量  " + bytes(remain), "已用流量  " + bytes(used));
+      pair("套餐总量  " + bytes(total), "到期日期  " + dateString(d.expired_at));
+      const barWidth = 28;
+      const filled = Math.round(percent / 100 * barWidth);
+      txt("流量进度  [" + "■".repeat(filled) + "□".repeat(barWidth - filled) + "]", 7, K.green);
     } catch(e) {
-      txt("机场信息读取失败：" + String(e).slice(0, 35), 8, K.orange);
+      pair("机场信息", "读取失败：" + String(e).slice(0, 20));
     }
   } else {
-    txt("机场  ·  未配置 Authorization", 8, K.muted);
+    pair("机场订阅", "未配置 Authorization");
   }
 
   gap(3);
-  txt("点击进入控制中心     更新 " + new Date().toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"}), 7, K.muted);
+  txt("点击进入控制中心  ·  每 " + REFRESH_MINUTES + " 分钟刷新  ·  " + new Date().toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"}), 7, K.muted);
   w.refreshAfterDate = new Date(Date.now() + REFRESH_MINUTES * 60 * 1000);
 }
 
