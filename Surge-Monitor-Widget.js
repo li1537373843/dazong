@@ -22,17 +22,10 @@ const rate = n => {
 const date = ts => { if(!ts)return "未知"; const d=new Date(Number(ts)*1000); return isNaN(d)? "未知":d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0"); };
 const json = s => { try{return JSON.parse(s)}catch(_){return null} };
 
-async function credentials(){
-  let token=Keychain.contains(CFG.tokenKey)?Keychain.get(CFG.tokenKey):"";
-  let key=Keychain.contains(CFG.apiKeyKey)?Keychain.get(CFG.apiKeyKey):"";
-  if(token&&key)return {token,key};
-  const a=new Alert(); a.title="首次设置"; a.message="请输入坨坨云 Authorization 和 Surge HTTP API X-Key。只保存在本机 Keychain，不会上传到仓库。";
-  a.addSecureTextField("坨坨云 Authorization",token); a.addSecureTextField("Surge HTTP API X-Key",key);
-  a.addAction("保存"); a.addCancelAction("取消");
-  if(await a.present()<0)return null;
-  token=a.textFieldValue(0).trim(); key=a.textFieldValue(1).trim();
-  if(!token||!key)throw new Error("两项凭据都必须填写");
-  Keychain.set(CFG.tokenKey,token); Keychain.set(CFG.apiKeyKey,key); return {token,key};
+function credentials(){
+  const token=Keychain.contains(CFG.tokenKey)?Keychain.get(CFG.tokenKey):"";
+  const key=Keychain.contains(CFG.apiKeyKey)?Keychain.get(CFG.apiKeyKey):"";
+  return token&&key?{token,key}:null;
 }
 async function get(url,headers={}){
   const r=new Request(url); r.method="GET"; r.headers=Object.assign({"Accept":"application/json, text/plain, */*"},headers); r.timeoutInterval=12;
@@ -56,9 +49,9 @@ async function nodeInfo(h){
   return {mode:"规则模式",group:"策略组",node:"暂未读取到"};
 }
 async function build(){
-  const w=new ListWidget(); w.backgroundColor=new Color(C.bg); w.setPadding(12,14,12,14); w.url="surge:///";
-  const cr=await credentials();
-  if(!cr){txt(w,"尚未设置连接信息",14,C.text,true);txt(w,"打开 Scriptable 运行脚本后填写密钥",9,C.muted);return w;}
+  const w=new ListWidget(); w.backgroundColor=new Color(C.bg); w.setPadding(12,14,12,14); w.url="scriptable:///run?scriptName=Surge%20%E5%85%A8%E5%8A%9F%E8%83%BD%E6%8E%A7%E5%88%B6%E4%B8%AD%E5%BF%83";
+  const cr=credentials();
+  if(!cr){txt(w,"需要先设置连接信息",13,C.text,true);w.addSpacer(5);txt(w,"点击组件打开「Surge 全功能控制中心」",9,C.muted);txt(w,"在设置中填写 X-Key 和坨坨云 Authorization",8,C.muted);w.refreshAfterDate=new Date(Date.now()+CFG.refreshMinutes*60000);return w;}
   const h={"X-Key":cr.key};
   const results=await Promise.allSettled([
     get(CFG.airport,{"Authorization":cr.token,"Referer":"https://cf.tuotuoyun.fyi/"}),
