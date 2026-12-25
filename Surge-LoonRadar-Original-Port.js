@@ -49,33 +49,58 @@ function statusColor(s){
   if(/connected|running|正常|已连接|可用|开启|rule/.test(t))return C.green;
   return C.blue;
 }
-async function mcp(name,args={}){
-  const key=Keychain.get(KEY_SLOT);
-  if(!key) throw new Error("尚未设置 Surge X-Key");
-  const req=new Request(API);
-  req.method="POST";
-  req.timeoutInterval=18;
-  req.allowInsecureRequest=true;
-  req.headers={"X-Key":key,"Content-Type":"application/json","Accept":"application/json, text/event-stream"};
-  req.body=JSON.stringify({jsonrpc:"2.0",id:Math.floor(Date.now()+Math.random()*1000),method:"tools/call",params:{name,arguments:args}});
-  const raw=await req.loadString();
-  if(req.response && req.response.statusCode>=400) throw new Error("MCP HTTP "+req.response.statusCode);
-  const frames=raw.split(/\r?\n\r?\n/).flatMap(b=>{
-    const lines=b.split(/\r?\n/).filter(x=>x.startsWith("data:"));
-    return lines.length?[lines.map(x=>x.slice(5).trim()).join("\n")]:[b.trim()];
-  });
-  for(const f of frames){
-    if(!f || f==="[DONE]")continue;
-    const o=parseJSON(f); if(!o)continue;
-    if(o.error)throw new Error(o.error.message||"MCP 调用失败");
-    const r=o.result;
-    if(!r)continue;
-    if(r.isError)throw new Error(r.content?.map(x=>x.text||"").join("\n")||"MCP 工具执行失败");
-    if(r.structuredContent!==undefined)return r.structuredContent;
-    const t=r.content?.find(x=>x.type==="text")?.text;
-    return parseJSON(t)||t||r;
+let mcpInitialized = false;
+let mcpSequence = 100;
+function parseMcpPayload(raw){
+  const blocks=String(raw||"").split(/\\r?\\n\\r?\\n/);
+  const found=[];
+  for(const block of blocks){
+    const data=block.split(/\\r?\\n/).filter(line=>line.startsWith("data:"))
+      .map(line=>line.slice(5).trim()).join("\\n");
+    const candidate=data||block.trim();
+    if(!candidate||candidate==="[DONE]")continue;
+    try{found.push(JSON.parse(candidate));}catch(_){}
   }
-  throw new Error("MCP 未返回有效结果");
+  return found;
+}
+async function mcpRpc(key,method,params,id){
+  const req=new Request(API);
+  req.method="POST"; req.timeoutInterval=15; req.allowInsecureRequest=true;
+  req.headers={"Content-Type":"application/json","Accept":"application/json, text/event-stream","X-Key":key};
+  req.body=JSON.stringify({jsonrpc:"2.0",id,method,params});
+  const raw=await req.loadString();
+  const status=req.response?req.response.statusCode:0;
+  const msg=parseMcpPayload(raw).find(x=>x&&(x.id===id||x.error));
+  if(status===401||status===403)throw new Error("X-Key 授权失败（HTTP "+status+"）");
+  if(status<200||status>=300)throw new Error("MCP HTTP 状态异常："+status);
+  if(!msg)throw new Error("MCP 有响应，但没有 JSON-RPC 回复");
+  if(msg.error)throw new Error("MCP 错误 "+msg.error.code+"："+msg.error.message);
+  return msg.result;
+}
+async function ensureMcpInitialized(key){
+  if(mcpInitialized)return;
+  const init=await mcpRpc(key,"initialize",{
+    protocolVersion:"2025-03-26",
+    capabilities:{},
+    clientInfo:{name:"Surge-LoonRadar-Original-Port",version:"1.0.1"}
+  },++mcpSequence);
+  const notice=new Request(API);
+  notice.method="POST"; notice.timeoutInterval=8; notice.allowInsecureRequest=true;
+  notice.headers={"Content-Type":"application/json","Accept":"application/json, text/event-stream","X-Key":key};
+  notice.body=JSON.stringify({jsonrpc:"2.0",method:"notifications/initialized"});
+  try{await notice.load();}catch(_){}
+  if(!init)throw new Error("MCP initialize 未返回结果");
+  mcpInitialized=true;
+}
+async function mcp(name,args={}){
+  if(!Keychain.contains(KEY_SLOT))throw new Error("尚未设置 Surge X-Key");
+  const key=Keychain.get(KEY_SLOT);
+  await ensureMcpInitialized(key);
+  const result=await mcpRpc(key,"tools/call",{name,arguments:args},++mcpSequence);
+  if(result?.isError)throw new Error(result.content?.map(x=>x.text||"").join("\\n")||"MCP 工具执行失败");
+  if(result?.structuredContent!==undefined)return result.structuredContent;
+  const text=result?.content?.find(x=>x.type==="text")?.text;
+  return parseJSON(text)||text||result;
 }
 function addText(parent,text,size,color,bold){
   const t=parent.addText(String(text??"—"));
