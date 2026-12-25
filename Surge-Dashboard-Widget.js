@@ -1,241 +1,232 @@
-// Surge 6.x · Scriptable Widget 详细仪表盘（中号组件）
-// 仅使用 Widget 环境支持的 ListWidget / addText；不创建 Alert、WebView 或交互菜单。
-// 点击组件可打开 Scriptable 中的 Surge-Control-Center-Pro。
-// API X-Key 与坨坨云 Authorization 仅从本机 Keychain 读取，不写入脚本或 GitHub。
+// Surge 6.x · Loon 风格状态仪表盘（Scriptable 中号 Widget）
+// Widget 安全版：仅 ListWidget.addText，不使用 Alert / WebView / Stack.addText。
+// 点击打开 Scriptable 控制中心；所有密钥只从本机 Keychain 读取。
 
-const API_BASE = "https://127.0.0.1:6171";
+const API = "https://127.0.0.1:6171";
 const AIRPORT_API = "https://cf.tuotuoyun.fyi/api/v1/user/getSubscribe";
 const KEY_API = "surge_widget_x_key";
 const KEY_AIRPORT = "tuotuo_widget_authorization";
+const CONTROL_SCRIPT = "Surge-Control-Center-Pro";
 const REFRESH_MINUTES = 5;
 
 const w = new ListWidget();
-w.backgroundColor = new Color("#101722");
-w.setPadding(10, 12, 10, 12);
-w.url = "scriptable:///run?scriptName=Surge-Control-Center-Pro";
+w.backgroundColor = new Color("#111923");
+w.setPadding(11, 12, 10, 12);
+w.url = "scriptable:///run?scriptName=" + encodeURIComponent(CONTROL_SCRIPT);
 
-const C = {
-  text: "#F2F5F9", muted: "#91A0B2", blue: "#63B9FF",
-  green: "#43D6A0", orange: "#FFBE69", red: "#FF7777",
-  line: "#344253"
+const K = {
+  white: "#F4F7FB", muted: "#92A0B2", blue: "#68BFFF",
+  green: "#45D6A0", orange: "#FFBE69", red: "#FF7777",
+  line: "#344252", violet: "#B9A0FF"
 };
 
-function add(value, size = 9, color = C.text, bold = false) {
-  const t = w.addText(String(value));
-  t.font = bold ? Font.boldSystemFont(size) : Font.systemFont(size);
-  t.textColor = new Color(color);
+function txt(s, size, color, bold) {
+  const t = w.addText(String(s));
+  t.font = bold ? Font.boldSystemFont(size || 9) : Font.systemFont(size || 9);
+  t.textColor = new Color(color || K.white);
   t.lineLimit = 1;
-  t.minimumScaleFactor = 0.72;
+  t.minimumScaleFactor = 0.65;
   return t;
 }
-function gap(n = 3) { w.addSpacer(n); }
-function divider() {
-  const t = w.addText("━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━");
+function gap(n) { w.addSpacer(n === undefined ? 3 : n); }
+function rule() {
+  const t = w.addText("────────────────────────────────");
   t.font = Font.systemFont(5);
-  t.textColor = new Color(C.line);
+  t.textColor = new Color(K.line);
   t.lineLimit = 1;
 }
-function json(s) { try { return JSON.parse(s); } catch (_) { return null; } }
-function bytes(n) {
-  n = Number(n || 0);
+function parse(s) { try { return JSON.parse(s); } catch (_) { return null; } }
+function bytes(v) {
+  let n = Number(v);
   if (!isFinite(n)) return "—";
   const u = ["B", "KB", "MB", "GB", "TB"];
   let i = 0;
-  while (n >= 1024 && i < u.length - 1) { n /= 1024; i++; }
-  return n.toFixed(i ? 2 : 0) + " " + u[i];
+  while (Math.abs(n) >= 1024 && i < u.length - 1) { n /= 1024; i++; }
+  return n.toFixed(i ? 2 : 1) + " " + u[i];
 }
-function speed(n) { return bytes(n) + "/s"; }
-function arr(v) {
+function duration(sec) {
+  if (!isFinite(Number(sec)) || Number(sec) < 0) return "—";
+  let n = Math.floor(Number(sec));
+  const d = Math.floor(n / 86400); n %= 86400;
+  const h = Math.floor(n / 3600); n %= 3600;
+  const m = Math.floor(n / 60);
+  if (d) return d + "天" + h + "时";
+  if (h) return h + "时" + m + "分";
+  return m + "分";
+}
+function listOf(v, keys) {
   if (Array.isArray(v)) return v;
   if (v && typeof v === "object") {
-    for (const k of ["groups", "modules", "requests", "entries", "records", "policies", "results", "items"]) {
+    for (const k of keys || ["requests","groups","modules","items","results","entries","records"]) {
       if (Array.isArray(v[k])) return v[k];
     }
   }
   return [];
 }
-function pick(o, keys, fallback = "—") {
-  if (!o || typeof o !== "object") return fallback;
+function value(o, keys) {
+  if (!o || typeof o !== "object") return null;
   for (const k of keys) if (o[k] !== undefined && o[k] !== null && o[k] !== "") return o[k];
-  return fallback;
+  return null;
 }
-async function get(path, key) {
-  const r = new Request(API_BASE + path);
-  r.method = "GET";
-  r.timeoutInterval = 12;
-  r.headers = { "X-Key": key, "Accept": "*/*" };
+async function request(path, key) {
+  const r = new Request(API + path);
+  r.method = "GET"; r.timeoutInterval = 12;
+  r.headers = {"X-Key":key,"Accept":"*/*"};
   const body = await r.loadString();
   const status = r.response ? r.response.statusCode : 0;
   if (status < 200 || status >= 300) throw new Error("HTTP " + status);
-  const data = json(body);
-  if (data === null) throw new Error("JSON 解析失败");
+  const data = parse(body);
+  if (data === null) throw new Error("JSON 格式错误");
   return data;
 }
-async function getText(path, key) {
-  const r = new Request(API_BASE + path);
-  r.method = "GET";
-  r.timeoutInterval = 12;
-  r.headers = { "X-Key": key, "Accept": "*/*" };
+async function rawRequest(path, key) {
+  const r = new Request(API + path);
+  r.method = "GET"; r.timeoutInterval = 12;
+  r.headers = {"X-Key":key,"Accept":"*/*"};
   const body = await r.loadString();
   const status = r.response ? r.response.statusCode : 0;
   if (status < 200 || status >= 300) throw new Error("HTTP " + status);
   return body;
 }
-function metricValue(text, metric) {
-  const lines = text.split("\n");
-  for (const line of lines) {
-    if (line.startsWith(metric + " ") || line.startsWith(metric + "{")) {
-      const m = line.match(/\s([-+]?[0-9]*\.?[0-9]+)(?:e[-+]?[0-9]+)?$/i);
-      if (m) return Number(m[1]);
+function metric(text, test) {
+  if (!text) return null;
+  for (const line of text.split("\n")) {
+    if (!line || line.startsWith("#") || !test(line.toLowerCase())) continue;
+    const m = line.match(/\s([-+]?[0-9]*\.?[0-9]+)(?:e[-+]?[0-9]+)?$/i);
+    if (m) return Number(m[1]);
+  }
+  return null;
+}
+function metricExact(text, names) {
+  if (!text) return null;
+  for (const line of text.split("\n")) {
+    for (const name of names) {
+      if (line.startsWith(name + " ") || line.startsWith(name + "{")) {
+        const m = line.match(/\s([-+]?[0-9]*\.?[0-9]+)(?:e[-+]?[0-9]+)?$/i);
+        if (m) return Number(m[1]);
+      }
     }
   }
   return null;
 }
-function metricByName(text, fragments) {
-  const lines = text.split("\n");
-  for (const line of lines) {
-    if (fragments.some(x => line.toLowerCase().includes(x.toLowerCase())) && !line.startsWith("#")) {
-      const m = line.match(/\s([-+]?[0-9]*\.?[0-9]+)(?:e[-+]?[0-9]+)?$/i);
-      if (m) return Number(m[1]);
-    }
-  }
-  return null;
-}
-function trend(values) {
-  if (!Array.isArray(values) || !values.length) return "暂无历史曲线";
-  const chars = "▁▂▃▄▅▆▇█";
-  const nums = values.map(Number).filter(x => isFinite(x));
-  if (!nums.length) return "暂无历史曲线";
-  const min = Math.min(...nums), max = Math.max(...nums);
-  return nums.slice(-24).map(x => chars[max === min ? 0 : Math.min(7, Math.floor((x-min)/(max-min)*7))]).join("");
-}
-function groupSummary(data) {
-  const groups = arr(data);
-  if (!groups.length) return { count: 0, current: "未返回策略组数据" };
-  const names = groups.map(g => typeof g === "string" ? g : pick(g, ["name", "group_name"], ""));
-  const selected = groups.find(g => g && typeof g === "object" && (g.selected || g.current || g.policy));
-  let current = "策略组 " + groups.length + " 个";
-  if (selected) {
-    const gn = pick(selected, ["name", "group_name"], "当前策略组");
-    const pn = pick(selected, ["selected", "current", "policy", "now"], "");
-    current = gn + (pn && typeof pn !== "object" ? " · " + pn : "");
-  } else if (names.filter(Boolean).length) current = "策略组：" + names.filter(Boolean).slice(0, 2).join(" / ");
-  return { count: groups.length, current };
-}
-function formatDate(ts) {
+function dateString(ts) {
   const n = Number(ts);
   if (!n) return "未知";
-  const d = new Date(n > 1000000000000 ? n : n * 1000);
+  const d = new Date(n > 1e12 ? n : n * 1000);
   return isNaN(d.getTime()) ? "未知" : d.toLocaleDateString();
+}
+function firstRequestId(recent) {
+  const a = listOf(recent);
+  if (!a.length) return "—";
+  const r = a[0];
+  return value(r, ["id","request_id","number"]) ?? "—";
+}
+function modeName(out) {
+  const m = value(out, ["mode","outbound_mode"]);
+  return ({rule:"规则分流",proxy:"全局代理",direct:"全局直连"})[m] || m || "未知模式";
+}
+function currentPolicy(out, global) {
+  return value(global, ["policy","name","selected"]) ||
+    value(out, ["policy","policy_name","current_policy","selected_policy"]) || "策略由规则决定";
 }
 
 async function main() {
-  add("SURGE 6.x  ·  实时仪表盘", 12, C.text, true);
-  add("状态采集 · " + new Date().toLocaleTimeString([], {hour:"2-digit", minute:"2-digit"}), 7, C.muted);
-  gap(3);
-
   if (!Keychain.contains(KEY_API)) {
-    add("尚未设置 HTTP API X-Key", 10, C.orange, true);
-    add("先在 Scriptable 运行 Surge-Control-Center-Pro", 8, C.muted);
-    add("完成首次连接后重新添加 / 刷新本组件", 8, C.muted);
+    txt("SURGE  ●  未配置 API", 12, K.orange, true);
+    gap(4);
+    txt("请先在 Scriptable 运行控制中心完成连接设置", 8, K.muted);
     return;
   }
+
   const key = Keychain.get(KEY_API);
-  const jobs = await Promise.all([
-    get("/v1/outbound", key).catch(e => ({_error:String(e)})),
-    get("/v1/traffic/speed", key).catch(e => ({_error:String(e)})),
-    get("/v1/traffic", key).catch(e => ({_error:String(e)})),
-    get("/v1/policy_groups", key).catch(e => ({_error:String(e)})),
-    get("/v1/requests/active", key).catch(e => ({_error:String(e)})),
-    get("/v1/dns", key).catch(e => ({_error:String(e)})),
-    get("/v1/modules", key).catch(e => ({_error:String(e)})),
-    getText("/v1/metrics", key).catch(e => null)
+  const tasks = await Promise.all([
+    request("/v1/outbound", key).catch(e => ({_error:String(e)})),
+    request("/v1/traffic", key).catch(e => ({_error:String(e)})),
+    request("/v1/requests/active", key).catch(e => ({_error:String(e)})),
+    request("/v1/requests/recent", key).catch(e => ({_error:String(e)})),
+    request("/v1/policy_groups", key).catch(e => ({_error:String(e)})),
+    request("/v1/outbound/global", key).catch(e => ({_error:String(e)})),
+    rawRequest("/v1/metrics", key).catch(e => null)
   ]);
-  const [out, sp, traffic, pg, requests, dns, modules, metrics] = jobs;
-  const apiOK = !out._error;
-  add(apiOK ? "● Surge API 已连接" : "● Surge API 连接异常：" + out._error, 9, apiOK ? C.green : C.red, true);
+  const [out, traffic, activeData, recentData, groupsData, globalData, metrics] = tasks;
+  const ok = !out._error;
+  const active = listOf(activeData);
+  const recentId = firstRequestId(recentData);
 
-  const modeRaw = pick(out, ["mode", "outbound_mode"], "未知");
-  const modeMap = {rule:"规则模式", proxy:"全局代理", direct:"全局直连"};
-  add("出站模式：" + (modeMap[modeRaw] || modeRaw), 9, C.blue, true);
-  if (out._error) add("请检查 Surge 运行状态、HTTP API 与 X-Key", 7, C.muted);
+  // Header
+  txt(ok ? "SURGE  ●" : "SURGE  ● API 异常", 12, ok ? K.green : K.red, true);
+  const mode = modeName(out);
+  const node = currentPolicy(out, globalData);
+  txt(mode + "   ·   " + new Date().toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"}), 8, K.muted);
+  txt("当前策略 / 节点：" + node, 8, K.blue, true);
+  gap(3);
+  rule();
 
-  const gs = groupSummary(pg);
-  add("策略组：" + gs.count + " 组  ·  " + gs.current, 8, C.text);
-  gap(2);
-  divider();
+  // Traffic totals - prefer /v1/traffic JSON, fall back to Prometheus counters.
+  let down = value(traffic, ["download","in","total_download","received","download_bytes"]);
+  let up = value(traffic, ["upload","out","total_upload","sent","upload_bytes"]);
+  if (down === null) down = metric(metrics, s => (s.includes("interface") || s.includes("traffic")) && (s.includes("received") || s.includes("download") || s.includes("in_bytes")));
+  if (up === null) up = metric(metrics, s => (s.includes("interface") || s.includes("traffic")) && (s.includes("sent") || s.includes("upload") || s.includes("out_bytes")));
+  txt("累计下行   " + (down === null ? "—" : bytes(down)) + "       累计上行   " + (up === null ? "—" : bytes(up)), 10, K.white, true);
+  gap(4);
+  rule();
 
-  const down = pick(sp, ["in", "download", "download_speed"], null);
-  const up = pick(sp, ["out", "upload", "upload_speed"], null);
-  add("实时网速", 9, C.text, true);
-  add("↓ 下载  " + (down === null ? "—" : speed(down)) + "     ↑ 上传  " + (up === null ? "—" : speed(up)), 10, C.green, true);
-  const dh = pick(sp, ["downloadSpeedHistory", "download_history", "in_history"], []);
-  const uh = pick(sp, ["uploadSpeedHistory", "upload_history", "out_history"], []);
-  add("下载 " + trend(dh), 7, C.blue);
-  add("上传 " + trend(uh), 7, C.green);
-  gap(2);
-  divider();
-
-  const active = arr(requests);
-  const dnsRows = arr(dns);
-  const mods = arr(modules);
-  const enabled = mods.filter(m => m && (m.enabled === true || m.enabled === 1)).length;
-  add("运行状态", 9, C.text, true);
-  add("活动请求：" + (requests._error ? "读取失败" : active.length) +
-      "   DNS 缓存：" + (dns._error ? "读取失败" : dnsRows.length), 8, C.text);
-  add("模块启用：" + (modules._error ? "读取失败" : enabled + " / " + mods.length), 8, C.text);
-
-  if (metrics) {
-    const mem = metricByName(metrics, ["memory_bytes", "memory_usage_bytes", "process_resident_memory"]);
-    const uptime = metricByName(metrics, ["uptime_seconds", "uptime"]);
-    if (mem !== null || uptime !== null) {
-      const bits = [];
-      if (mem !== null) bits.push("内存 " + bytes(mem));
-      if (uptime !== null) bits.push("运行 " + (uptime >= 86400 ? (uptime/86400).toFixed(1)+"天" : (uptime/3600).toFixed(1)+"小时"));
-      add(bits.join("  ·  "), 8, C.muted);
-    }
+  // Memory / connections
+  let memory = metricExact(metrics, ["process_resident_memory_bytes","surge_memory_bytes","memory_usage_bytes"]);
+  if (memory === null) memory = metric(metrics, s => s.includes("memory") && (s.includes("bytes") || s.includes("resident")));
+  let uptime = metricExact(metrics, ["process_uptime_seconds","surge_uptime_seconds","uptime_seconds"]);
+  if (uptime === null) uptime = metric(metrics, s => s.includes("uptime_seconds"));
+  if (uptime === null) {
+    const start = metric(metrics, s => s.includes("process_start_time_seconds"));
+    if (start !== null) uptime = Date.now()/1000 - start;
   }
-  const totalIn = pick(traffic, ["download", "in", "total_download"], null);
-  const totalOut = pick(traffic, ["upload", "out", "total_upload"], null);
-  if (totalIn !== null || totalOut !== null) {
-    add("累计流量  ↓ " + (totalIn === null ? "—" : bytes(totalIn)) + "  ↑ " + (totalOut === null ? "—" : bytes(totalOut)), 8, C.muted);
-  }
+  txt("内存占用   " + (memory === null ? "—" : bytes(memory)) + "       活跃连接   " + (activeData._error ? "读取失败" : active.length), 10, K.blue, true);
+  gap(4);
+  rule();
 
-  gap(2);
-  divider();
-  add("坨坨云套餐", 9, C.text, true);
-  if (!Keychain.contains(KEY_AIRPORT)) {
-    add("未配置机场 Authorization（可选）", 7, C.muted);
-  } else {
+  // Request ID and runtime
+  txt("请求编号   " + recentId + "       运行时长   " + (uptime === null ? "—" : duration(uptime)), 10, K.white, true);
+  const groups = listOf(groupsData, ["groups","policy-groups","items"]);
+  txt("策略组数量   " + (groupsData._error ? "—" : groups.length) + " 组", 8, K.muted);
+  gap(4);
+  rule();
+
+  // Airport subscription
+  if (Keychain.contains(KEY_AIRPORT)) {
     try {
-      const req = new Request(AIRPORT_API);
-      req.method = "GET";
-      req.timeoutInterval = 12;
-      req.headers = {"Authorization":Keychain.get(KEY_AIRPORT),"Referer":"https://cf.tuotuoyun.fyi/"};
-      const body = await req.loadString();
-      const status = req.response ? req.response.statusCode : 0;
+      const r = new Request(AIRPORT_API);
+      r.method = "GET"; r.timeoutInterval = 12;
+      r.headers = {"Authorization":Keychain.get(KEY_AIRPORT),"Referer":"https://cf.tuotuoyun.fyi/"};
+      const body = await r.loadString();
+      const status = r.response ? r.response.statusCode : 0;
       if (status < 200 || status >= 300) throw new Error("HTTP " + status);
-      const result = json(body);
-      if (!result) throw new Error("返回格式错误");
-      const d = result.data || {};
+      const result = parse(body);
+      if (!result || !result.data) throw new Error("订阅数据格式错误");
+      const d = result.data;
       const total = Number(d.transfer_enable || 0);
       const used = Number(d.u || 0) + Number(d.d || 0);
-      add("剩余 " + bytes(Math.max(0,total-used)) + "  /  已用 " + bytes(used), 8, C.green, true);
-      add("总量 " + bytes(total) + "  ·  到期 " + formatDate(d.expired_at), 7, C.muted);
+      const remain = Math.max(0, total - used);
+      const airportName = value(d, ["plan_name","name","remark","plan","product_name"]) || "机场套餐";
+      txt("机场  ·  " + airportName, 9, K.violet, true);
+      txt("剩余 " + bytes(remain) + "    已用 " + bytes(used) + " / " + bytes(total), 10, K.green, true);
+      txt("到期时间   " + dateString(d.expired_at), 8, K.muted);
     } catch(e) {
-      add("套餐读取失败：" + String(e).slice(0, 38), 7, C.orange);
+      txt("机场信息读取失败：" + String(e).slice(0, 35), 8, K.orange);
     }
+  } else {
+    txt("机场  ·  未配置 Authorization", 8, K.muted);
   }
-  gap(2);
-  add("点击打开控制中心 · 自动刷新约 " + REFRESH_MINUTES + " 分钟", 7, C.muted);
+
+  gap(3);
+  txt("点击进入控制中心     更新 " + new Date().toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"}), 7, K.muted);
   w.refreshAfterDate = new Date(Date.now() + REFRESH_MINUTES * 60 * 1000);
 }
 
 try {
   await main();
-} catch (e) {
-  add("组件运行失败", 11, C.red, true);
-  add(String(e).slice(0, 80), 8, C.text);
+} catch(e) {
+  txt("组件运行失败", 11, K.red, true);
+  txt(String(e).slice(0, 70), 8, K.white);
 }
 if (config.runsInWidget) Script.setWidget(w);
 else await w.presentMedium();
