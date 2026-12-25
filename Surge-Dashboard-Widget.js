@@ -23,7 +23,8 @@ const K = {
 
 function txt(s, size, color, bold) {
   const t = target.addText(String(s));
-  t.font = bold ? Font.boldSystemFont(size || 9) : Font.systemFont(size || 9);
+  const fontSize = Math.max(8, Math.round((size || 9) * 1.15));
+  t.font = bold ? Font.boldSystemFont(fontSize) : Font.systemFont(fontSize);
   t.textColor = new Color(color || K.white);
   t.lineLimit = 1;
   t.minimumScaleFactor = 0.65;
@@ -32,7 +33,7 @@ function txt(s, size, color, bold) {
 function gap(n) { target.addSpacer(n === undefined ? 3 : n); }
 function rule() {
   const t = target.addText("────────────────────");
-  t.font = Font.systemFont(5);
+  t.font = Font.systemFont(6);
   t.textColor = new Color(K.line);
   t.lineLimit = 1;
 }
