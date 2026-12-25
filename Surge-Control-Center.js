@@ -1,6 +1,6 @@
 // Surge 6.x Control Center · Scriptable for iPhone
 // API credentials stay in local iOS Keychain. Do not publish them.
-const CFG={apiBase:"https://127.0.0.1:6171",airportURL:"https://cf.tuotuoyun.fyi/api/v1/user/getSubscribe",key:"scc_surge_xkey",token:"scc_airport_token",timeout:15};
+const CFG={apiBase:"https://127.0.0.1:6171",airportURL:"https://cf.tuotuoyun.fyi/api/v1/user/getSubscribe",key:"surge_widget_x_key",token:"tuotuo_widget_authorization",timeout:15};
 let XKEY="",TOKEN="";
 const A=async(title,msg,buttons=["确定"])=>{let a=new Alert();a.title=title;a.message=String(msg||"");buttons.forEach(x=>a.addAction(x));a.addCancelAction("取消");return await a.present();};
 const choose=async(title,items)=>{let a=new Alert();a.title=title;items.forEach(x=>a.addAction(String(x)));a.addCancelAction("返回");let n=await a.present();return n<0?null:n;};
