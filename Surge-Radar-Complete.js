@@ -37,7 +37,7 @@ async function snapshot(){
  saveJSON(KEY_LAST,data);return data;
 }
 function extractList(o,keys){for(const k of keys)if(Array.isArray(o?.[k]))return o[k];return [];}
-function traffic(s){const m=s.metrics||{};return {down:sumMetrics(m,"surge_interface_in_bytes_total"),up:sumMetrics(m,"surge_interface_out_bytes_total"),active:getMetric(m,"surge_active_requests"),memory:getMetric(m,"surge_memory_bytes"),uptime:getMetric(m,"surge_uptime_seconds"),dns:getMetric(m,"surge_dns_cache_entries")};}
+function traffic(s){const m=s.metrics||{};const by={};for(const x of (m.surge_policy_in_bytes_total||[])){by[x.labels.policy]=by[x.labels.policy]||{down:0,up:0};by[x.labels.policy].down+=x.value;}for(const x of (m.surge_policy_out_bytes_total||[])){by[x.labels.policy]=by[x.labels.policy]||{down:0,up:0};by[x.labels.policy].up+=x.value;}const ranking=Object.keys(by).map(name=>({name,down:by[name].down,up:by[name].up,total:by[name].down+by[name].up})).sort((a,b)=>b.total-a.total);return {down:sumMetrics(m,"surge_interface_in_bytes_total"),up:sumMetrics(m,"surge_interface_out_bytes_total"),active:getMetric(m,"surge_active_requests"),memory:getMetric(m,"surge_memory_bytes"),uptime:getMetric(m,"surge_uptime_seconds"),dns:getMetric(m,"surge_dns_cache_entries"),ranking};}
 function txt(w,text,size,color,bold){const t=w.addText(String(text??"—"));t.font=bold?Font.boldSystemFont(size):Font.systemFont(size);t.textColor=color||C.text;t.lineLimit=2;return t;}
 function section(w,title,items){txt(w,title,11,C.blue,true);for(const x of items)txt(w,x,10,C.text,false);}
 async function buildWidget(){
@@ -50,6 +50,7 @@ async function buildWidget(){
  section(w,"实时流量",["↓ "+fmtBytes(v.down)+"    ↑ "+fmtBytes(v.up),"↓ "+fmtSpeed(s.speed?.in)+"    ↑ "+fmtSpeed(s.speed?.out)]);
  w.addSpacer(3);section(w,"运行状态",["内存 "+fmtBytes(v.memory)+"   活跃请求 "+(v.active??"—"),"运行 "+fmtDuration(v.uptime)+"   DNS 缓存 "+(v.dns??"—")]);
  w.addSpacer(3);section(w,"策略选择",s.selections.slice(0,3).map(x=>x.group+"  ·  "+x.policy));if(!s.selections.length)txt(w,"策略组选择暂不可读",10,C.muted,false);
+ w.addSpacer(3);section(w,"节点流量排行（引擎累计）",v.ranking.slice(0,3).map(x=>x.name+"  ↓ "+fmtBytes(x.down)+"  ↑ "+fmtBytes(x.up)));if(!v.ranking.length)txt(w,"当前版本未返回策略流量指标",9,C.muted,false);
  const rec=extractList(s.recent,["requests","items"]),act=extractList(s.active,["requests","items"]),last=rec[0]||{};
  w.addSpacer(3);section(w,"请求监控",["活跃连接 "+act.length+"   最近请求 "+(last.id??last.sessionId??"—"),String(last.host||last.URL||last.url||"暂无最近请求").slice(0,48)]);
  if(err)txt(w,"部分 API 暂不可用",9,C.orange,false);
