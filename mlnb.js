@@ -255,16 +255,16 @@ async function mlnbReq(st, method, path, body) {
     for (let attempt = 0; attempt < 2; attempt++) {
         try {
             const res = await new Promise((resolve, reject) => {
-                const requestMethod = String(method || "GET").toLowerCase();
-                const requestFn = $httpClient[requestMethod] || $httpClient.post;
-                requestFn.call($httpClient, opts, (error, response, data) => {
-                    if (error) return reject(error);
-                    resolve({
-                        statusCode: response && response.status,
-                        body: data == null ? "" : data
-                    });
-                });
+        const requestMethod = String(method || "GET").toLowerCase();
+        const requestFn = $httpClient[requestMethod] || $httpClient.post;
+        requestFn.call($httpClient, opts, (error, response, data) => {
+            if (error) return reject(error);
+            resolve({
+                statusCode: response && response.status,
+                body: data == null ? "" : data
             });
+        });
+    });
             if (!res || res.statusCode < 200 || res.statusCode >= 300) {
                 throw new Error("HTTP " + (res && res.statusCode));
             }
