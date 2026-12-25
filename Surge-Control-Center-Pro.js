@@ -130,30 +130,29 @@ async function overview() {
 }
 
 async function networkMenu() {
-  const i = await S.menu("网络与流量", "查看当前运行模式、接口速率、流量计数和系统指标。", [
-    "当前出站模式", "切换出站模式", "实时速度与 60 秒曲线", "累计流量（接口 / 策略）", "Prometheus 运行指标", "修改日志等级", "诊断设置", "返回"
+  const i = await S.menu("网络流量", "出站模式、实时速度、60 秒历史、接口流量与策略流量。", [
+    "查看当前出站模式", "切换规则 / 全局代理 / 直连", "实时速度 + 最近 60 秒曲线", "接口累计流量", "各策略累计流量", "返回"
   ]);
   if (i === 0) return S.run("当前出站模式", () => S.get("/v1/outbound"));
   if (i === 1) {
     const modes = ["rule", "proxy", "direct"];
-    const n = await S.menu("选择出站模式", "rule=规则模式；proxy=全局代理；direct=全局直连。", modes);
-    if (n === null) return;
-    if (await S.confirmed("确认切换模式", "将 Surge 出站模式切换为 " + modes[n] + "？")) {
-      return S.run("切换出站模式", () => S.post("/v1/outbound", {mode:modes[n]}));
-    }
+    const n = await S.menu("切换出站模式", "rule=规则模式；proxy=全局代理；direct=全局直连。", modes);
+    if (n !== null && await S.confirmed("确认切换模式", "将出站模式切换为 " + modes[n] + "？")) return S.run("出站模式切换结果", () => S.post("/v1/outbound", {mode:modes[n]}));
   }
-  if (i === 2) return S.run("实时速度与历史曲线", async () => {
+  if (i === 2) return S.run("实时速度与 60 秒历史", async () => {
     const v = await S.get("/v1/traffic/speed");
-    return {download:S.fmtSpeed(v.in), upload:S.fmtSpeed(v.out), downloadSpeedHistory:(v.downloadSpeedHistory||[]).map(S.fmtSpeed), uploadSpeedHistory:(v.uploadSpeedHistory||[]).map(S.fmtSpeed), raw:v};
+    const down = v.downloadSpeedHistory || [], up = v.uploadSpeedHistory || [];
+    return {
+      "当前下载":S.fmtSpeed(v.in), "当前上传":S.fmtSpeed(v.out),
+      "下载历史（最近 60 秒，旧→新）":down.map((x,i)=>(i+1)+". "+S.fmtSpeed(x)).join("\n"),
+      "上传历史（最近 60 秒，旧→新）":up.map((x,i)=>(i+1)+". "+S.fmtSpeed(x)).join("\n")
+    };
   });
-  if (i === 3) return S.run("累计流量", () => S.get("/v1/traffic"));
-  if (i === 4) return S.run("运行指标（Prometheus）", () => S.request("/v1/metrics", "GET", null, true));
-  if (i === 5) {
-    const v = await S.input("修改日志等级", "输入 info / notify / warning / error / verbose。", [{name:"level", value:"verbose"}]);
-    if (v && v[0] && await S.confirmed("确认修改日志等级", "设置为 " + v[0] + "？")) return S.run("日志等级", () => S.post("/v1/log/level", {level:v[0]}));
-  }
-  if (i === 6) return S.run("诊断设置", () => S.get("/v1/diagnostic-settings"));
-  if (i === 7) return;
+  if (i === 3) return S.run("接口累计流量", () => S.get("/v1/traffic"));
+  if (i === 4) return S.run("策略累计流量", async () => {
+    const v = await S.get("/v1/traffic");
+    return v.connector || v.policies || v;
+  });
 }
 
 async function policiesMenu() {
@@ -326,6 +325,52 @@ async function featuresMenu() {
   }
 }
 
+async function diagnosticsMenu() {
+  const i = await S.menu("系统诊断", "查看 Surge 引擎资源占用、运行时间、请求数、DNS 缓存、日志等级。", [
+    "系统诊断摘要", "完整 Prometheus 指标", "查看日志等级", "修改日志等级", "返回"
+  ]);
+  if (i === 0) return S.run("系统诊断摘要", async () => {
+    const raw = await S.request("/v1/metrics", "GET", null, true);
+    const vals = {};
+    raw.split(/\\r?\\n/).forEach(line => {
+      if (!line || line.startsWith("#")) return;
+      const m = line.match(/^([a-zA-Z0-9_]+)(?:\\{[^}]*\\})?\\s+([-+0-9.eE]+)$/);
+      if (m) vals[m[1]] = Number(m[2]);
+    });
+    const fmtDuration = n => {
+      n = Math.floor(Number(n || 0));
+      const d=Math.floor(n/86400), h=Math.floor(n%86400/3600), min=Math.floor(n%3600/60), sec=n%60;
+      return (d?d+"天 ":"") + h+"小时 "+min+"分 "+sec+"秒";
+    };
+    return {
+      "Surge 引擎内存":S.fmtBytes(vals.surge_memory_bytes),
+      "引擎运行时间":fmtDuration(vals.surge_uptime_seconds),
+      "活动请求数":vals.surge_active_requests,
+      "DNS 缓存数":vals.surge_dns_cache_entries,
+      "活动封禁数":vals.surge_active_bans,
+      "原始指标":raw
+    };
+  });
+  if (i === 1) return S.run("完整 Prometheus 指标", () => S.request("/v1/metrics", "GET", null, true));
+  if (i === 2) return S.run("日志与诊断设置", () => S.get("/v1/diagnostic-settings"));
+  if (i === 3) {
+    const d = await S.get("/v1/diagnostic-settings");
+    const v = await S.input("修改日志等级", "支持 info / notify / warning / error / verbose。", [{name:"log-level",value:d["log-level"] || "verbose"}]);
+    if (v && v[0] && await S.confirmed("确认修改日志等级", "设置为 " + v[0] + "？")) {
+      return S.run("日志等级修改结果", () => S.post("/v1/diagnostic-settings", {"log-level":v[0]}));
+    }
+  }
+}
+
+async function otherMenu() {
+  const i = await S.menu("其他", "GeoIP / ASN、坨坨云套餐与 API 连接安全设置。", [
+    "GeoIP / ASN 查询", "坨坨云套餐信息", "API 连接设置", "返回"
+  ]);
+  if (i === 0) return geoipMenu();
+  if (i === 1) return airportMenu();
+  if (i === 2) return settingsMenu();
+}
+
 async function scriptsMenu() {
   const i = await S.menu("脚本管理", "查看脚本配置；可立即运行已配置的 cron 脚本。", ["脚本列表", "立即运行 Cron 脚本", "返回"]);
   if (i === 0) return S.run("脚本列表", () => S.get("/v1/scripting"));
@@ -386,10 +431,10 @@ async function settingsMenu() {
 async function main() {
   if (!(await setup())) return;
   while (true) {
-    const i = await S.menu("Surge 6.x · 控制中心 Pro",
-      "iPhone / iOS 专用详细控制台\nAPI：" + apiBase + "\n凭据：Keychain 本机保存\n",
-      ["📊 运行总览", "🌐 网络 / 流量 / 指标", "🧭 策略组 / 节点", "🔎 活动请求 / 最近请求", "🧩 MITM / Capture / Rewrite / 脚本功能开关", "🛠 模块管理", "📚 规则 / 外部资源更新", "🧾 配置文件 / 分区", "📡 DNS 工具", "📜 脚本管理", "🧠 GeoIP / ASN 查询", "☁️ 坨坨云套餐", "⚙️ 连接 / 安全设置", "退出"]);
-    if (i === null || i === 13) break;
+    const i = await S.menu("Surge 6.x · 详细控制中心",
+      "iPhone / iOS 专用控制台\nAPI：" + apiBase + "\n凭据：保存在本机 Keychain",
+      ["📊 运行总览", "🌐 网络流量", "🧭 策略管理", "🔎 请求监控", "🧩 功能开关", "🛠 模块管理", "📚 规则资源", "🧾 配置文件", "📡 DNS", "📜 脚本", "🧠 系统诊断", "☁️ 其他", "退出"]);
+    if (i === null || i === 12) break;
     if (i === 0) await S.run("运行总览", overview);
     if (i === 1) await networkMenu();
     if (i === 2) await policiesMenu();
@@ -400,9 +445,8 @@ async function main() {
     if (i === 7) await profileMenu();
     if (i === 8) await dnsMenu();
     if (i === 9) await scriptsMenu();
-    if (i === 10) await geoipMenu();
-    if (i === 11) await airportMenu();
-    if (i === 12) await settingsMenu();
+    if (i === 10) await diagnosticsMenu();
+    if (i === 11) await otherMenu();
   }
 }
 
