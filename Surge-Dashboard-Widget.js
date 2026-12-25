@@ -10,6 +10,7 @@ const CONTROL_SCRIPT = "Surge-Control-Center-Pro";
 const REFRESH_MINUTES = 5;
 
 const w = new ListWidget();
+let target = w;
 w.backgroundColor = new Color("#111923");
 w.setPadding(11, 12, 10, 12);
 w.url = "scriptable:///run?scriptName=" + encodeURIComponent(CONTROL_SCRIPT);
@@ -21,35 +22,16 @@ const K = {
 };
 
 function txt(s, size, color, bold) {
-  const t = w.addText(String(s));
+  const t = target.addText(String(s));
   t.font = bold ? Font.boldSystemFont(size || 9) : Font.systemFont(size || 9);
   t.textColor = new Color(color || K.white);
   t.lineLimit = 1;
   t.minimumScaleFactor = 0.65;
   return t;
 }
-function pair(left, right) {
-  // 真正的水平双列：左右各自占用 WidgetStack 的布局空间，不靠空格模拟对齐。
-  const row = w.addStack();
-  row.layoutHorizontally();
-  row.centerAlignContent();
-  const a = row.addText(String(left || ""));
-  a.font = Font.mediumSystemFont(7);
-  a.textColor = new Color(K.white);
-  a.lineLimit = 1;
-  a.minimumScaleFactor = 0.55;
-  row.addSpacer(); // 弹性占位，强制把右列推到组件最右侧
-  const b = row.addText(String(right || ""));
-  b.font = Font.mediumSystemFont(7);
-  b.textColor = new Color(K.blue);
-  b.lineLimit = 1;
-  b.minimumScaleFactor = 0.55;
-  b.rightAlignText = true;
-  return row;
-}
-function gap(n) { w.addSpacer(n === undefined ? 3 : n); }
+function gap(n) { target.addSpacer(n === undefined ? 3 : n); }
 function rule() {
-  const t = w.addText("────────────────────────────────");
+  const t = target.addText("────────────────────");
   t.font = Font.systemFont(5);
   t.textColor = new Color(K.line);
   t.lineLimit = 1;
@@ -184,42 +166,30 @@ async function main() {
   }));
   const selectedGroups = groupSelections.filter(Boolean);
 
-  // 双列仪表盘：用一行文本承载左右两组数据，避免 WidgetStack API 兼容问题。
+  // Header spans full width.
   txt(ok ? "SURGE  ●  实时状态" : "SURGE  ●  API 异常", 12, ok ? K.green : K.red, true);
+  txt("刷新 " + new Date().toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"}) + "   ·   点击打开控制中心", 7, K.muted);
+
+  // Fixed-width two-column layout. Each column is an independent vertical stack.
+  const grid = w.addStack();
+  grid.layoutHorizontally();
+  grid.spacing = 8;
+  const leftCol = grid.addStack();
+  leftCol.layoutVertically();
+  leftCol.size = new Size(145, 0);
+  const divider = grid.addStack();
+  divider.size = new Size(1, 220);
+  divider.backgroundColor = new Color(K.line);
+  const rightCol = grid.addStack();
+  rightCol.layoutVertically();
+  rightCol.size = new Size(145, 0);
+
   const mode = modeName(out);
   const node = currentPolicy(out, globalData);
-  pair("模式  " + mode, "全局策略  " + (mode === "全局代理" ? node : "规则自动分流"));
-  const proxies = Array.isArray(policiesData.proxies) ? policiesData.proxies : [];
-  pair("策略组  " + groupNames.length + " 组", "节点/策略  " + proxies.length + " 个");
-  const preferredGroups = ["节点选择", "谷歌服务", "苹果服务", "油管视频", "电报信息", "智能助理"];
-  const orderedSelections = selectedGroups.slice().sort((a,b) => {
-    const ai = preferredGroups.indexOf(a.name), bi = preferredGroups.indexOf(b.name);
-    return (ai < 0 ? 999 : ai) - (bi < 0 ? 999 : bi);
-  });
-  const showSelections = orderedSelections.slice(0, 4);
-  if (showSelections.length) {
-    for (let i = 0; i < showSelections.length; i += 2) {
-      const a = showSelections[i];
-      const b = showSelections[i + 1];
-      pair(a.name + " → " + a.policy, b ? b.name + " → " + b.policy : " ");
-    }
-  } else {
-    pair("策略组选择", "自动策略/暂不可读取");
-  }
-  if (groupNames.length > showSelections.length) {
-    pair("已显示 " + showSelections.length + " 组", "其余 " + (groupNames.length - showSelections.length) + " 组在控制中心");
-  }
-  gap(2);
-  rule();
-
-  // Traffic totals
   let down = value(traffic, ["download","in","total_download","received","download_bytes"]);
   let up = value(traffic, ["upload","out","total_upload","sent","upload_bytes"]);
   if (down === null) down = metric(metrics, s => (s.includes("interface") || s.includes("traffic")) && (s.includes("received") || s.includes("download") || s.includes("in_bytes")));
   if (up === null) up = metric(metrics, s => (s.includes("interface") || s.includes("traffic")) && (s.includes("sent") || s.includes("upload") || s.includes("out_bytes")));
-  pair("累计下行  " + (down === null ? "—" : bytes(down)), "累计上行  " + (up === null ? "—" : bytes(up)));
-
-  // Memory / uptime / connections
   let memory = metricExact(metrics, ["process_resident_memory_bytes","surge_memory_bytes","memory_usage_bytes"]);
   if (memory === null) memory = metric(metrics, s => s.includes("memory") && (s.includes("bytes") || s.includes("resident")));
   let uptime = metricExact(metrics, ["process_uptime_seconds","surge_uptime_seconds","uptime_seconds"]);
@@ -228,15 +198,54 @@ async function main() {
     const startTime = metric(metrics, s => s.includes("process_start_time_seconds"));
     if (startTime !== null) uptime = Date.now()/1000 - startTime;
   }
-  pair("内存占用  " + (memory === null ? "—" : bytes(memory)), "活跃连接  " + (activeData._error ? "读取失败" : active.length));
-  pair("运行时长  " + (uptime === null ? "—" : duration(uptime)), "最近请求号  " + recentId);
+
+  // LEFT COLUMN — mode, traffic, memory, uptime, airport usage.
+  target = leftCol;
+  txt("运行模式", 8, K.muted, true);
+  txt(mode, 11, K.green, true);
+  gap(3);
+  txt("全局策略", 8, K.muted, true);
+  txt(mode === "全局代理" ? node : "规则匹配策略组", 8, K.blue, true);
+  gap(4); rule();
+  txt("累计下行", 8, K.muted, true);
+  txt(down === null ? "—" : bytes(down), 11, K.white, true);
+  txt("累计上行", 8, K.muted, true);
+  txt(up === null ? "—" : bytes(up), 11, K.white, true);
+  gap(4); rule();
+  txt("内存占用", 8, K.muted, true);
+  txt(memory === null ? "—" : bytes(memory), 11, K.blue, true);
+  txt("运行时长", 8, K.muted, true);
+  txt(uptime === null ? "—" : duration(uptime), 10, K.white, true);
+  gap(4); rule();
+
+  // RIGHT COLUMN — groups, active connections, recent request and subscription.
+  target = rightCol;
+  const proxies = Array.isArray(policiesData.proxies) ? policiesData.proxies : [];
+  txt("策略组 / 节点", 8, K.muted, true);
+  txt(groupNames.length + " 组 · " + proxies.length + " 节点", 9, K.white, true);
+  const preferredGroups = ["节点选择", "谷歌服务", "苹果服务", "油管视频", "电报信息", "智能助理"];
+  const orderedSelections = selectedGroups.slice().sort((a,b) => {
+    const ai = preferredGroups.indexOf(a.name), bi = preferredGroups.indexOf(b.name);
+    return (ai < 0 ? 999 : ai) - (bi < 0 ? 999 : bi);
+  });
+  for (const item of orderedSelections.slice(0, 4)) {
+    txt(item.name, 7, K.muted);
+    txt("→ " + item.policy, 8, K.blue, true);
+  }
+  if (orderedSelections.length === 0) txt("当前选择暂不可读", 7, K.orange);
+  if (groupNames.length > orderedSelections.length) txt("另有 " + (groupNames.length - orderedSelections.length) + " 组", 7, K.muted);
+  gap(4); rule();
+  txt("活跃连接", 8, K.muted, true);
+  txt(activeData._error ? "读取失败" : String(active.length), 11, K.blue, true);
+  txt("最近请求编号", 8, K.muted, true);
+  txt(String(recentId), 9, K.white, true);
   const latestActive = active.length ? active[0] : null;
   const activeHost = latestActive ? value(latestActive, ["hostname","host","domain","url","destination","request"]) : null;
-  pair("活动请求  " + (activeData._error ? "不可用" : active.length + " 条"), "目标  " + (activeHost || "暂无活动请求"));
-  gap(2);
-  rule();
+  txt("活动请求目标", 8, K.muted, true);
+  txt(activeHost || "暂无活动请求", 7, K.white);
+  gap(4); rule();
 
-  // Airport subscription
+  // Airport subscription is displayed at the bottom of the right column.
   if (Keychain.contains(KEY_AIRPORT)) {
     try {
       const r = new Request(AIRPORT_API);
@@ -253,21 +262,27 @@ async function main() {
       const remain = Math.max(0, total - used);
       const percent = total > 0 ? Math.min(100, Math.max(0, used / total * 100)) : 0;
       const airportName = value(d, ["plan_name","name","remark","plan","product_name"]) || "机场套餐";
-      pair("机场套餐  " + airportName, "流量使用  " + percent.toFixed(1) + "%");
-      pair("剩余流量  " + bytes(remain), "已用流量  " + bytes(used));
-      pair("套餐总量  " + bytes(total), "到期日期  " + dateString(d.expired_at));
-      const barWidth = 28;
+      txt("机场套餐", 8, K.violet, true);
+      txt(String(airportName), 8, K.white, true);
+      txt("剩余 " + bytes(remain), 8, K.green, true);
+      txt("已用 " + bytes(used), 7, K.muted);
+      txt("总量 " + bytes(total), 7, K.muted);
+      txt("使用率 " + percent.toFixed(1) + "%", 7, K.muted);
+      const barWidth = 14;
       const filled = Math.round(percent / 100 * barWidth);
-      txt("流量进度  [" + "■".repeat(filled) + "□".repeat(barWidth - filled) + "]", 7, K.green);
+      txt("[" + "■".repeat(filled) + "□".repeat(barWidth - filled) + "]", 7, K.green);
+      txt("到期 " + dateString(d.expired_at), 7, K.muted);
     } catch(e) {
-      pair("机场信息", "读取失败：" + String(e).slice(0, 20));
+      txt("机场读取失败", 8, K.orange);
+      txt(String(e).slice(0, 25), 7, K.muted);
     }
   } else {
-    pair("机场订阅", "未配置 Authorization");
+    txt("机场套餐", 8, K.violet, true);
+    txt("未配置 Authorization", 7, K.orange);
   }
 
-  gap(3);
-  txt("点击进入控制中心  ·  每 " + REFRESH_MINUTES + " 分钟刷新  ·  " + new Date().toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"}), 7, K.muted);
+  target = w;
+  w.refreshAfterDate = new Date(Date.now() + REFRESH_MINUTES * 60 * 1000);
   w.refreshAfterDate = new Date(Date.now() + REFRESH_MINUTES * 60 * 1000);
 }
 
