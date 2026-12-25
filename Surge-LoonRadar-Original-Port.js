@@ -1,5 +1,5 @@
 // Loon Radar v5.2.34 → Surge 6.x
-// Original-port foundation: medium Widget + native Scriptable dashboard entry.
+// Original-port stage 1.1: v5.2.34 medium layout structure adapted to Surge 6.x.
 // Uses Surge MCP read-only tools only. X-Key is stored in Scriptable Keychain.
 // No configuration-changing calls are made by this script.
 
@@ -146,55 +146,91 @@ async function loadSnapshot(){
   return Object.fromEntries(names.map((n,i)=>[n,values[i]]));
 }
 async function renderWidget(){
-  const w=new ListWidget(); w.backgroundColor=DARK?new Color(C.dark):new Color("#F7F9FC");
-  w.setPadding(12,13,12,13); w.url="scriptable:///run?scriptName="+encodeURIComponent(APP_NAME);
-  const top=w.addStack(); top.layoutVertically(); top.spacing=4;
+  const w=new ListWidget();
+  w.backgroundColor=DARK?new Color(C.dark):new Color("#F7F9FC");
+  w.setPadding(10,12,10,12);
+  w.url="scriptable:///run?scriptName="+encodeURIComponent(APP_NAME);
   if(!Keychain.contains(KEY_SLOT)){
-    header(w,"待设置");
-    w.addSpacer(9); addText(w,"需要设置 Surge MCP X-Key",12,C.amber,true);
+    header(w,"待设置"); w.addSpacer(8);
+    addText(w,"需要设置 Surge MCP X-Key",12,C.amber,true);
     addText(w,"运行脚本 → 设置连接 → 粘贴 X-Key",9,palette.muted,false);
     w.addSpacer(); addText(w,"密钥只保存在本机 Keychain",8,palette.muted,false);
     return w;
   }
   try{
-    const d=await loadSnapshot();
-    const st=d.get_status, net=d.get_network_summary, env=d.get_environment;
+    const d=await loadSnapshot(), st=d.get_status, net=d.get_network_summary, env=d.get_environment;
     const groups=getGroupData(d.list_policy_groups);
     const reqs=Array.isArray(d.list_requests)?d.list_requests:(find(d.list_requests,["requests","items","results"])||[]);
     const mode=find(st,["outboundMode","mode","proxyMode","flowMode"])||"已连接";
     const uptime=find(st,["uptimeSeconds","uptime","runningSeconds"]);
-    header(w,String(mode),uptime);
-    w.addSpacer(7);
-    const traffic=w.addStack(); traffic.spacing=0;
-    const down=find(net,["downloadSpeed","download","inboundSpeed","rxRate"]);
-    const up=find(net,["uploadSpeed","upload","outboundSpeed","txRate"]);
+    const downTotal=find(net,["downloadBytes","totalDownloadBytes","receivedBytes","rxBytes","bytesReceived"]) ?? find(env,["downloadBytes","totalDownloadBytes","receivedBytes","rxBytes","bytesReceived"]);
+    const upTotal=find(net,["uploadBytes","totalUploadBytes","sentBytes","txBytes","bytesSent"]) ?? find(env,["uploadBytes","totalUploadBytes","sentBytes","txBytes","bytesSent"]);
+    const memory=find(env,["memoryUsedBytes","usedMemoryBytes","memoryUsageBytes","memoryBytes","residentMemory"]) ?? find(st,["memoryUsedBytes","usedMemoryBytes","memoryUsageBytes"]);
+    const connections=find(net,["connectionCount","connections","activeConnections","tcpConnections"]) ?? find(st,["connectionCount","connections","activeConnections"]);
+    const activeRows=reqs.filter(x=>x&&(x.active===true||/active|running|pending|connecting|进行中|活动/i.test(String(x.state||x.status||"")))).length;
+    const active=find(net,["activeRequests","activeRequestCount"]) ?? find(st,["activeRequests","activeRequestCount"]) ?? (reqs.length?activeRows:undefined);
+    const latency=find(net,["latency","rtt","delay","ping","roundTripTime"]) ?? find(env,["latency","rtt","delay","ping","roundTripTime"]);
+    const downSpeed=find(net,["downloadSpeed","downloadRate","inboundSpeed","rxRate"]);
+    const upSpeed=find(net,["uploadSpeed","uploadRate","outboundSpeed","txRate"]);
+    const iface=find(net,["interface","activeInterface","primaryInterface"]) ?? find(env,["interface","activeInterface"]);
     const dns=find(net,["dnsState","dnsStatus","dns"]);
-    const iface=find(net,["interface","activeInterface","primaryInterface"]);
-    const cards=w.addStack(); cards.spacing=6;
-    addMetric(cards,"↓","下载速率",down===undefined?"—":fmtBytes(down)+"/s","实时网络快照",C.blue);
-    addMetric(cards,"↑","上传速率",up===undefined?"—":fmtBytes(up)+"/s","实时网络快照",C.green);
-    addMetric(cards,"⇄","近期请求",String(reqs.length),"最近请求记录",C.purple);
-    addMetric(cards,"⌘","策略组",String(groups.count),short(groups.selected,18),C.amber);
+    const warnings=find(net,["warnings","warning"]) ?? find(env,["warnings","warning"]);
+
+    header(w,String(mode),uptime); w.addSpacer(6);
+    const traffic=w.addStack(); traffic.backgroundColor=new Color(palette.card);
+    traffic.cornerRadius=12; traffic.setPadding(8,9,8,9); traffic.spacing=0;
+    function trafficCell(icon,label,value,color,sub){
+      const cell=traffic.addStack(); cell.layoutVertically(); cell.spacing=3; cell.size=new Size(96,43);
+      const h=cell.addStack(); h.spacing=4;
+      addText(h,icon,10,color,true); addText(h,label,9,palette.muted,false);
+      addText(cell,value,13,palette.ink,true); if(sub)addText(cell,sub,8,palette.muted,false);
+    }
+    trafficCell("↓","累计下载",downTotal===undefined?"—":fmtBytes(downTotal),C.green,downSpeed===undefined?"":fmtBytes(downSpeed)+"/s");
+    addDivider(traffic);
+    trafficCell("↑","累计上传",upTotal===undefined?"—":fmtBytes(upTotal),C.amber,upSpeed===undefined?"":fmtBytes(upSpeed)+"/s");
+    addDivider(traffic);
+    trafficCell("▦","内存",memory===undefined?"未提供":fmtBytes(memory),C.purple,memory===undefined?"Surge API 未返回":"运行时占用");
+
     w.addSpacer(7);
-    const line=w.addStack(); line.spacing=5;
-    addText(line,"当前策略",9,palette.muted,false); line.addSpacer();
-    addText(line,short(groups.node,30),10,palette.ink,true);
-    w.addSpacer(4);
+    const cards=w.addStack(); cards.spacing=5;
+    addMetric(cards,"◎","策略组",String(groups.count),short(groups.selected,15),C.blue);
+    addMetric(cards,"⌘","连接总数",connections===undefined?"—":String(connections),"Surge 实时状态",C.purple);
+    addMetric(cards,"↗","活跃请求",active===undefined?"—":String(active),"当前请求",C.green);
+    addMetric(cards,"ϟ","节点延迟",latency===undefined?"—":(String(latency).match(/ms$/i)?String(latency):String(latency)+" ms"),"API 可用值",C.amber);
+
+    w.addSpacer(6);
+    const current=w.addStack(); current.spacing=5;
+    addText(current,"当前策略",9,palette.muted,false); current.addSpacer();
+    addText(current,short(groups.node,29),10,palette.ink,true);
+
+    w.addSpacer(5);
+    const services=w.addStack(); services.spacing=5;
+    function serviceCell(name,icon,color){
+      const box=services.addStack(); box.layoutVertically(); box.spacing=4;
+      box.backgroundColor=new Color(palette.card); box.cornerRadius=10;
+      box.setPadding(6,7,6,7); box.size=new Size(70,43);
+      const h=box.addStack(); h.spacing=3;
+      addText(h,icon,10,color,true); addText(h,name,8,palette.muted,false);
+      addText(box,"待迁移检测",9,palette.ink,true);
+    }
+    serviceCell("ChatGPT","✦",C.purple); serviceCell("YouTube","▶",C.red);
+    serviceCell("Disney+","D",C.blue); serviceCell("DeepSeek","◈",C.green);
+
+    w.addSpacer(5);
     const detail=w.addStack(); detail.spacing=5;
     addText(detail,"网络接口",8,palette.muted,false); detail.addSpacer();
     addText(detail,short(iface,24),8,palette.ink,false);
     const detail2=w.addStack(); detail2.spacing=5;
     addText(detail2,"DNS 状态",8,palette.muted,false); detail2.addSpacer();
     addText(detail2,short(dns,28),8,statusColor(dns),true);
-    const warns=find(net,["warnings","warning"]);
-    if(Array.isArray(warns)&&warns.length){w.addSpacer(4);addText(w,"⚠ "+short(warns.join(" · "),70),8,C.amber,false);}
+    if(Array.isArray(warnings)&&warnings.length){w.addSpacer(3);addText(w,"⚠ "+short(warnings.join(" · "),75),8,C.amber,false);}
     w.addSpacer();
-    const foot=w.addStack(); foot.addText("Surge MCP · 只读快照").font=Font.systemFont(8); foot.addText("  "+new Date().toLocaleTimeString()).font=Font.systemFont(8);
-    foot.textColor=new Color(palette.muted);
-    w.refreshAfterDate=new Date(Date.now()+5*60*1000);
+    const foot=w.addStack(); foot.addText("Loon Radar v5.2.34 · Surge 6.x").font=Font.systemFont(8);
+    foot.addSpacer(); foot.addText(new Date().toLocaleTimeString()).font=Font.systemFont(8);
+    foot.textColor=new Color(palette.muted); w.refreshAfterDate=new Date(Date.now()+5*60*1000);
   }catch(e){
-    header(w,"读取异常");
-    w.addSpacer(8); addText(w,String(e).slice(0,90),9,C.red,false);
+    header(w,"读取异常"); w.addSpacer(8);
+    addText(w,String(e).slice(0,100),9,C.red,false);
     addText(w,"检查 MCP 连接与 X-Key",8,palette.muted,false);
   }
   return w;
