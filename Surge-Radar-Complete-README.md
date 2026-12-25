@@ -18,7 +18,7 @@ Independent Scriptable implementation for Surge 6.x, adapted from the publicly v
 
 ## Included in v1.0.0
 
-- Home Screen widget: outbound mode, traffic counters, current traffic speed, engine memory and uptime, active requests, DNS cache count, policy group selections, recent request.
+- Home Screen widget: outbound mode, traffic counters, current traffic speed, engine memory and uptime, active requests, DNS cache count, policy group selections, per-policy cumulative traffic ranking, recent request.
 - In-app overview.
 - Policy connectivity tests via POST /v1/policies/test (does not change the selected policy).
 - Current-route Cloudflare download/upload test. Explicit confirmation is required; it does not force traffic through a chosen proxy node.
