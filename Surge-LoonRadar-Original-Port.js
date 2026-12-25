@@ -173,7 +173,7 @@ async function renderWidget(){
 }
 async function setupKey(){
   const a=new Alert(); a.title="Surge MCP 连接"; a.message="粘贴 Surge 的 X-Key。密钥仅保存在本机 Scriptable Keychain，不会写入 GitHub。";
-  a.addSecureTextField("X-Key",Keychain.get(KEY_SLOT)||"");
+  a.addSecureTextField("X-Key",Keychain.contains(KEY_SLOT)?Keychain.get(KEY_SLOT):"");
   a.addAction("验证并保存"); a.addCancelAction("取消");
   if(await a.presentAlert()===-1)return false;
   const key=a.textFieldValue(0).trim(); if(!key)return false;
