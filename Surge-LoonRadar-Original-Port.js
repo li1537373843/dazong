@@ -4,7 +4,13 @@
 // No configuration-changing calls are made by this script.
 
 const API = "https://127.0.0.1:6171/v1/mcp";
-const KEY_SLOT = "surge_loon_radar_x_key";
+const KEY_SLOT = "surge_loon_radar_x_key_v1";
+const LEGACY_KEY_SLOT = "surge_loon_radar_x_key";
+function readSavedKey(){
+  if(Keychain.contains(KEY_SLOT)) return Keychain.get(KEY_SLOT);
+  if(Keychain.contains(LEGACY_KEY_SLOT)) return Keychain.get(LEGACY_KEY_SLOT);
+  return "";
+}
 const APP_NAME = "Surge Loon Radar";
 const C = {
   blue:"#166CC0", purple:"#6854B9", green:"#087F5B", amber:"#96520A",
@@ -93,8 +99,8 @@ async function ensureMcpInitialized(key){
   mcpInitialized=true;
 }
 async function mcp(name,args={}){
-  if(!Keychain.contains(KEY_SLOT))throw new Error("尚未设置 Surge X-Key");
-  const key=Keychain.get(KEY_SLOT);
+  const key=readSavedKey();
+  if(!key)throw new Error("尚未设置 Surge X-Key，请先进入设置重新保存。");
   await ensureMcpInitialized(key);
   const result=await mcpRpc(key,"tools/call",{name,arguments:args},++mcpSequence);
   if(result?.isError)throw new Error(result.content?.map(x=>x.text||"").join("\\n")||"MCP 工具执行失败");
@@ -198,12 +204,12 @@ async function renderWidget(){
 }
 async function setupKey(){
   const a=new Alert(); a.title="Surge MCP 连接"; a.message="粘贴 Surge 的 X-Key。密钥仅保存在本机 Scriptable Keychain，不会写入 GitHub。";
-  a.addSecureTextField("X-Key",Keychain.contains(KEY_SLOT)?Keychain.get(KEY_SLOT):"");
+  a.addSecureTextField("X-Key",readSavedKey());
   a.addAction("验证并保存"); a.addCancelAction("取消");
   if(await a.presentAlert()===-1)return false;
   const key=a.textFieldValue(0).trim(); if(!key)return false;
   // Temporarily verify using the candidate key without persisting it first.
-  const old=Keychain.contains(KEY_SLOT)?Keychain.get(KEY_SLOT):null;
+  const old=readSavedKey()||null;
   Keychain.set(KEY_SLOT,key);
   try{await mcp("get_status",{}); return true;}
   catch(e){if(old===null)Keychain.remove(KEY_SLOT);else Keychain.set(KEY_SLOT,old);throw e;}
