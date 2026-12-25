@@ -61,6 +61,40 @@ async function msg(title,message){const a=new Alert();a.title=title;a.message=St
 async function ask(title,message,placeholder,secure,initial){const a=new Alert();a.title=title;a.message=message;if(secure)a.addSecureTextField(placeholder,initial||"");else a.addTextField(placeholder,initial||"");a.addAction("保存");a.addCancelAction("取消");return (await a.presentAlert())===0?a.textFieldValue(0):null;}
 async function confirm(title,message){const a=new Alert();a.title=title;a.message=message;a.addDestructiveAction("继续");a.addCancelAction("取消");return (await a.presentAlert())===0;}
 async function choose(title,options){const a=new Alert();a.title=title;options.forEach(x=>a.addAction(x));a.addCancelAction("返回");const i=await a.presentAlert();return i>=0?i:-1;}
+
+async function mcpPost(payload){
+ const key=apiKey();if(!key)throw new Error("缺少 Surge X-Key，请先在设置 Surge API 中保存。");
+ const req=new Request(apiBase()+"/v1/mcp");req.method="POST";req.timeoutInterval=15;
+ req.headers={"X-Key":key,"Content-Type":"application/json","Accept":"application/json, text/event-stream"};
+ req.body=JSON.stringify(payload);
+ let body="";try{body=await req.loadString();}catch(e){const st=req.response?.statusCode||0;throw new Error("MCP 请求失败"+(st?" · HTTP "+st:"")+" · "+String(e));}
+ const status=req.response?.statusCode||0;
+ if(status<200||status>=300)throw new Error("MCP HTTP "+(status||"无状态码")+"："+body.slice(0,500));
+ let parsed=null;try{parsed=JSON.parse(body);}catch(e){const dataLine=body.split(/\r?\n/).find(x=>x.startsWith("data:"));if(dataLine){try{parsed=JSON.parse(dataLine.slice(5).trim());}catch(_){}}}
+ if(!parsed)throw new Error("MCP 返回内容不是可识别的 JSON："+body.slice(0,500));
+ if(parsed.error)throw new Error("MCP JSON-RPC 错误 "+(parsed.error.code??"")+"："+(parsed.error.message||JSON.stringify(parsed.error)));
+ return parsed;
+}
+async function mcpDiagnostics(){
+ const report=["地址："+apiBase()+"/v1/mcp","传输：HTTPS Streamable HTTP","认证：X-Key（密钥不显示）"];
+ try{
+  const init=await mcpPost({jsonrpc:"2.0",id:1,method:"initialize",params:{protocolVersion:"2025-03-26",capabilities:{},clientInfo:{name:"Surge-Radar-Scriptable",version:VERSION}}});
+  const result=init.result||{};
+  report.push("✓ MCP 初始化成功","协议版本："+(result.protocolVersion||"服务器未回报"),"服务端："+(result.serverInfo?.name||"Surge MCP")+(result.serverInfo?.version?" · "+result.serverInfo.version:""));
+  const listed=await mcpPost({jsonrpc:"2.0",id:2,method:"tools/list",params:{}});
+  const tools=listed.result?.tools||[];
+  report.push("✓ 工具列表读取成功","可用工具数量："+tools.length);
+  if(tools.length)report.push("工具示例："+tools.slice(0,12).map(x=>x.name).join("、"));
+  await msg("Surge MCP 连接成功",report.join("\n")+"\n\n本次仅执行 initialize 和 tools/list，没有调用控制工具，也没有修改 Surge 配置。");
+ }catch(e){
+  const detail=String(e);report.push("× MCP 连接失败",detail);
+  if(detail.includes("403"))report.push("建议：检查 http-api-mcp=true，以及 iOS Surge MCP 功能订阅是否已解锁。");
+  else if(detail.includes("401")||detail.includes("Unauthorized"))report.push("建议：重新检查 X-Key 是否与 Surge HTTP API 密钥一致。");
+  else if(detail.toLowerCase().includes("certificate")||detail.toLowerCase().includes("tls"))report.push("建议：检查 Surge MITM CA 是否已安装并在 iOS 设置中完全信任。");
+  await msg("Surge MCP 诊断结果",report.join("\n"));
+ }
+}
+
 async function setup(){
  const base=await ask("Surge API 地址","默认使用本机 HTTPS API。请确认 iOS 已信任 Surge MITM CA。","https://127.0.0.1:6171",false,apiBase());
  if(base!==null&&base.trim())Keychain.set(KEY_BASE,base.trim().replace(/\/+$/,""));
@@ -112,8 +146,8 @@ async function overview(){
  catch(e){await msg("读取失败",String(e));}
 }
 async function menu(){
- while(true){const i=await choose("SURGE RADAR · "+VERSION,["运行总览","策略节点测试","下载/上传测速","平台连通性检测","出口 IP / 地区检测","系统诊断","设置 Surge API"]);
- if(i<0)break;if(i===0)await overview();if(i===1)await policyTest();if(i===2)await speedTest();if(i===3)await serviceCheck();if(i===4)await ipCheck();if(i===5)await diagnostics();if(i===6)await setup();}
+ while(true){const i=await choose("SURGE RADAR · "+VERSION,["运行总览","策略节点测试","下载/上传测速","平台连通性检测","出口 IP / 地区检测","系统诊断","MCP 连接诊断","设置 Surge API"]);
+ if(i<0)break;if(i===0)await overview();if(i===1)await policyTest();if(i===2)await speedTest();if(i===3)await serviceCheck();if(i===4)await ipCheck();if(i===5)await diagnostics();if(i===6)await mcpDiagnostics();if(i===7)await setup();}
 }
 if(config.runsInWidget){const w=await buildWidget();Script.setWidget(w);Script.complete();}
 else{await menu();Script.complete();}
