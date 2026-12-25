@@ -23,7 +23,7 @@ const K = {
 
 function txt(s, size, color, bold) {
   const t = target.addText(String(s));
-  const fontSize = Math.max(8, Math.round((size || 9) * 1.15));
+  const fontSize = Math.max(9, Math.round((size || 9) * 1.35));
   t.font = bold ? Font.boldSystemFont(fontSize) : Font.systemFont(fontSize);
   t.textColor = new Color(color || K.white);
   t.lineLimit = 1;
