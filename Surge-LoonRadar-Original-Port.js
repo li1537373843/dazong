@@ -201,15 +201,14 @@ async function renderWidget(){
 }
 async function setupKey(){
   const a=new Alert(); a.title="Surge MCP 连接"; a.message="粘贴 Surge 的 X-Key。密钥仅保存在本机 Scriptable Keychain，不会写入 GitHub。";
-  a.addSecureTextField("X-Key",readSavedKey());
+  a.addSecureTextField("X-Key","");
   a.addAction("验证并保存"); a.addCancelAction("取消");
   if(await a.presentAlert()===-1)return false;
   const key=a.textFieldValue(0).trim(); if(!key)return false;
   // Temporarily verify using the candidate key without persisting it first.
-  const old=readSavedKey()||null;
   Keychain.set(KEY_SLOT,key);
   try{await mcp("get_status",{}); return true;}
-  catch(e){if(old===null)Keychain.remove(KEY_SLOT);else Keychain.set(KEY_SLOT,old);throw e;}
+  catch(e){if(Keychain.contains(KEY_SLOT))Keychain.remove(KEY_SLOT);throw e;}
 }
 async function showDashboard(){
   const a=new Alert(); a.title="Loon Radar · Surge 6.x";
