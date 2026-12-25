@@ -8,7 +8,7 @@ const KEY_SLOT = "surge_loon_radar_x_key_v1";
 function readSavedKey(){
   return Keychain.contains(KEY_SLOT) ? Keychain.get(KEY_SLOT) : "";
 }
-const APP_NAME = "Surge Loon Radar";
+const APP_NAME = "Surge Radar";
 const C = {
   blue:"#166CC0", purple:"#6854B9", green:"#087F5B", amber:"#96520A",
   red:"#B42A3D", ink:"#19283C", muted:"#5F7086", card:"#EFF4FB",
@@ -128,7 +128,7 @@ function addMetric(parent,icon,label,value,sub,color){
 function header(w,mode,uptime){
   const row=w.addStack(); row.centerAlignContent();
   addText(row,"◈",15,C.blue,true); row.addSpacer(5);
-  addText(row,"Loon Radar",15,palette.ink,true);
+  addText(row,"Surge Radar",15,palette.ink,true);
   addText(row,"  SURGE 6",8,C.purple,true);
   row.addSpacer();
   addText(row,mode,9,statusColor(mode),true);
@@ -225,7 +225,7 @@ async function renderWidget(){
     addText(detail2,short(dns,28),8,statusColor(dns),true);
     if(Array.isArray(warnings)&&warnings.length){w.addSpacer(3);addText(w,"⚠ "+short(warnings.join(" · "),75),8,C.amber,false);}
     w.addSpacer();
-    const foot=w.addStack(); foot.addText("Loon Radar v5.2.34 · Surge 6.x").font=Font.systemFont(8);
+    const foot=w.addStack(); foot.addText("Surge Radar · Surge 6.x").font=Font.systemFont(8);
     foot.addSpacer(); foot.addText(new Date().toLocaleTimeString()).font=Font.systemFont(8);
     foot.textColor=new Color(palette.muted); w.refreshAfterDate=new Date(Date.now()+5*60*1000);
   }catch(e){
@@ -247,7 +247,7 @@ async function setupKey(){
   catch(e){if(Keychain.contains(KEY_SLOT))Keychain.remove(KEY_SLOT);throw e;}
 }
 async function showDashboard(){
-  const a=new Alert(); a.title="Loon Radar · Surge 6.x";
+  const a=new Alert(); a.title="Surge Radar · Surge 6.x";
   a.message="原版 v5.2.34 迁移版基础入口\n概览 / 测速 / 诊断 / 设置";
   a.addAction("刷新概览"); a.addAction("策略组与节点"); a.addAction("网络诊断"); a.addAction("测速（会产生网络流量）"); a.addAction("设置 X-Key"); a.addCancelAction("关闭");
   const i=await a.presentSheet();
@@ -259,7 +259,7 @@ async function showDashboard(){
 }
 async function main(){
   if(config.runsInWidget){const w=await renderWidget();Script.setWidget(w);return;}
-  const a=new Alert();a.title=APP_NAME;a.message="以 Loon Radar v5.2.34 的视觉规范和页面结构迁移到 Surge 6.x。";
+  const a=new Alert();a.title=APP_NAME;a.message="Surge 6.x 网络状态与诊断面板。";
   a.addAction("打开控制面板");a.addAction("设置 / 验证 X-Key");a.addCancelAction("取消");
   const i=await a.presentAlert();
   if(i===1){try{await setupKey();const x=new Alert();x.title="连接成功";x.message="Surge MCP 已验证。";x.addAction("好");await x.presentAlert();}catch(e){const x=new Alert();x.title="连接失败";x.message=String(e);x.addAction("好");await x.presentAlert();}}
