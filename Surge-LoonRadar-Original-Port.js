@@ -5,11 +5,8 @@
 
 const API = "https://127.0.0.1:6171/v1/mcp";
 const KEY_SLOT = "surge_loon_radar_x_key_v1";
-const LEGACY_KEY_SLOT = "surge_loon_radar_x_key";
 function readSavedKey(){
-  if(Keychain.contains(KEY_SLOT)) return Keychain.get(KEY_SLOT);
-  if(Keychain.contains(LEGACY_KEY_SLOT)) return Keychain.get(LEGACY_KEY_SLOT);
-  return "";
+  return Keychain.contains(KEY_SLOT) ? Keychain.get(KEY_SLOT) : "";
 }
 const APP_NAME = "Surge Loon Radar";
 const C = {
