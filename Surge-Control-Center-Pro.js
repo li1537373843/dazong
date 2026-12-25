@@ -138,7 +138,7 @@ async function networkMenu() {
     const modes = ["rule", "proxy", "direct"];
     const n = await S.menu("选择出站模式", "rule=规则模式；proxy=全局代理；direct=全局直连。", modes);
     if (n === null) return;
-    if (await S.confirm("确认切换模式", "将 Surge 出站模式切换为 " + modes[n] + "？")) {
+    if (await S.confirmed("确认切换模式", "将 Surge 出站模式切换为 " + modes[n] + "？")) {
       return S.run("切换出站模式", () => S.post("/v1/outbound", {mode:modes[n]}));
     }
   }
@@ -150,7 +150,7 @@ async function networkMenu() {
   if (i === 4) return S.run("运行指标（Prometheus）", () => S.request("/v1/metrics", "GET", null, true));
   if (i === 5) {
     const v = await S.input("修改日志等级", "输入 info / notify / warning / error / verbose。", [{name:"level", value:"verbose"}]);
-    if (v && v[0] && await S.confirm("确认修改日志等级", "设置为 " + v[0] + "？")) return S.run("日志等级", () => S.post("/v1/log/level", {level:v[0]}));
+    if (v && v[0] && await S.confirmed("确认修改日志等级", "设置为 " + v[0] + "？")) return S.run("日志等级", () => S.post("/v1/log/level", {level:v[0]}));
   }
   if (i === 6) return S.run("诊断设置", () => S.get("/v1/diagnostic-settings"));
   if (i === 7) return;
@@ -178,7 +178,7 @@ async function policiesMenu() {
     const chosen = await S.menu("切换策略组：" + group, "当前选择：" + current, items);
     if (chosen === null) return;
     if (items[chosen] === current) return S.show("策略组", "当前已经选择 " + current);
-    if (await S.confirm("确认切换节点", "策略组：" + group + "\n从：" + current + "\n切换到：" + items[chosen])) {
+    if (await S.confirmed("确认切换节点", "策略组：" + group + "\n从：" + current + "\n切换到：" + items[chosen])) {
       return S.run("策略组切换结果", () => S.post("/v1/policy_groups/select", {group_name:group, policy:items[chosen]}));
     }
   }
@@ -186,7 +186,7 @@ async function policiesMenu() {
     const data = await S.get("/v1/policy_groups");
     const groups = S.list(data.groups || data["policy-groups"] || data).map(x => typeof x === "string" ? x : x.name).filter(Boolean);
     const n = await S.menu("选择测速策略组", "立即触发该策略组测试。", groups);
-    if (n !== null && await S.confirm("确认测速", "对 " + groups[n] + " 执行策略组测试？")) return S.run("策略组测速", () => S.post("/v1/policy_groups/test", {group_name:groups[n]}));
+    if (n !== null && await S.confirmed("确认测速", "对 " + groups[n] + " 执行策略组测试？")) return S.run("策略组测速", () => S.post("/v1/policy_groups/test", {group_name:groups[n]}));
   }
   if (i === 3) return S.run("策略组测速结果", () => S.get("/v1/policy_groups/test_results"));
   if (i === 4) {
@@ -202,14 +202,14 @@ async function policiesMenu() {
     const v = await S.input("设置节点避让", "填写准确的策略 / 节点名称。", [{name:"策略名称"},{name:"避让 true / false",value:"true"}]);
     if (v && v[0]) {
       const yes = v[1].toLowerCase() === "true";
-      if (await S.confirm("确认修改避让状态", v[0] + " → avoided=" + yes)) return S.run("避让结果", () => S.post("/v1/policies/avoided", {policy_name:v[0], avoided:yes}));
+      if (await S.confirmed("确认修改避让状态", v[0] + " → avoided=" + yes)) return S.run("避让结果", () => S.post("/v1/policies/avoided", {policy_name:v[0], avoided:yes}));
     }
   }
-  if (i === 8 && await S.confirm("清空临时避让", "将取消所有节点的临时避让状态？")) return S.run("清空避让结果", () => S.post("/v1/policies/avoided", {clear:true}));
+  if (i === 8 && await S.confirmed("清空临时避让", "将取消所有节点的临时避让状态？")) return S.run("清空避让结果", () => S.post("/v1/policies/avoided", {clear:true}));
   if (i === 9) {
     const d = await S.get("/v1/outbound/global");
     const v = await S.input("全局代理默认策略", "当前：" + (d.policy || "未知"), [{name:"策略名称",value:d.policy || ""}]);
-    if (v && v[0] && await S.confirm("确认设置全局策略", "将全局代理默认策略设为 " + v[0] + "？")) return S.run("全局策略设置结果", () => S.post("/v1/outbound/global", {policy:v[0]}));
+    if (v && v[0] && await S.confirmed("确认设置全局策略", "将全局代理默认策略设为 " + v[0] + "？")) return S.run("全局策略设置结果", () => S.post("/v1/outbound/global", {policy:v[0]}));
   }
 }
 
@@ -223,7 +223,7 @@ async function requestsMenu() {
     if (!arr.length) return S.show("活动请求", "当前没有活动请求。");
     const labels = arr.map(x => "#" + x.id + " " + (x.method || "") + " " + (x.host || x.url || x.hostname || "未知主机"));
     const n = await S.menu("选择要终止的请求", "仅终止选中的单条活动请求。", labels);
-    if (n !== null && await S.confirm("确认终止请求", labels[n] + "\n此操作会中断对应连接。")) return S.run("终止请求结果", () => S.post("/v1/requests/kill", {id:arr[n].id}));
+    if (n !== null && await S.confirmed("确认终止请求", labels[n] + "\n此操作会中断对应连接。")) return S.run("终止请求结果", () => S.post("/v1/requests/kill", {id:arr[n].id}));
   }
 }
 
@@ -231,7 +231,7 @@ async function dnsMenu() {
   const i = await S.menu("DNS 工具", "查看 DNS 缓存、执行延迟测试或清空缓存。", ["DNS 缓存详情", "DNS 延迟测试", "清空 DNS 缓存", "返回"]);
   if (i === 0) return S.run("DNS 缓存", () => S.get("/v1/dns"));
   if (i === 1) return S.run("DNS 延迟测试", () => S.post("/v1/test/dns_delay", {}));
-  if (i === 2 && await S.confirm("确认清空 DNS", "清空 Surge 当前 DNS 缓存；之后部分域名需要重新解析。")) return S.run("DNS 清理结果", () => S.post("/v1/dns/flush", {}));
+  if (i === 2 && await S.confirmed("确认清空 DNS", "清空 Surge 当前 DNS 缓存；之后部分域名需要重新解析。")) return S.run("DNS 清理结果", () => S.post("/v1/dns/flush", {}));
 }
 
 async function modulesMenu() {
@@ -245,7 +245,7 @@ async function modulesMenu() {
     const n = await S.menu("选择模块", "🟢=启用，⚪=停用。", labels);
     if (n === null) return;
     const m = mods[n], next = !m.enabled;
-    if (await S.confirm("确认模块操作", (next ? "启用" : "停用") + "模块：" + m.name + "？")) {
+    if (await S.confirmed("确认模块操作", (next ? "启用" : "停用") + "模块：" + m.name + "？")) {
       const body = {}; body[m.name] = next;
       return S.run("模块操作结果", () => S.post("/v1/modules", body));
     }
@@ -261,13 +261,13 @@ async function modulesMenu() {
 async function resourcesMenu() {
   const i = await S.menu("规则与外部资源", "管理规则集、域名集、脚本、策略组列表等外部资源。", ["资源清单 / 更新时间 / 错误", "更新全部远程资源", "更新单个资源", "Surge 当前规则列表", "返回"]);
   if (i === 0) return S.run("外部资源清单", () => S.get("/v1/external_resources"));
-  if (i === 1 && await S.confirm("确认更新全部资源", "将更新当前配置和已启用模块引用的全部远程外部资源。")) return S.run("全部资源更新结果", () => S.post("/v1/external_resources/update", {key:"all"}));
+  if (i === 1 && await S.confirmed("确认更新全部资源", "将更新当前配置和已启用模块引用的全部远程外部资源。")) return S.run("全部资源更新结果", () => S.post("/v1/external_resources/update", {key:"all"}));
   if (i === 2) {
     const d = await S.get("/v1/external_resources");
     const arr = S.list(d.defines || d.resources || []);
     const labels = arr.map(x => (x.type || "资源") + " · " + (x.path || x.key));
     const n = await S.menu("选择要更新的资源", "仅远程资源可更新；本地资源会被 Surge 跳过。", labels);
-    if (n !== null && await S.confirm("确认更新资源", arr[n].path || arr[n].key)) return S.run("单项资源更新结果", () => S.post("/v1/external_resources/update", {key:arr[n].key}));
+    if (n !== null && await S.confirmed("确认更新资源", arr[n].path || arr[n].key)) return S.run("单项资源更新结果", () => S.post("/v1/external_resources/update", {key:arr[n].key}));
   }
   if (i === 3) return S.run("当前规则列表", () => S.get("/v1/rules"));
 }
@@ -280,23 +280,49 @@ async function profileMenu() {
     const v = await S.input("读取配置分区", "例如 General、Rule、Proxy Group、MITM。", [{name:"分区名称",value:"General"}]);
     if (v && v[0]) return S.run("配置分区：" + v[0], () => S.get("/v1/profiles/section?name=" + encodeURIComponent(v[0])));
   }
-  if (i === 3 && await S.confirm("确认重新加载配置", "Surge 将重新加载当前配置文件。")) return S.run("配置重载结果", () => S.post("/v1/profiles/reload", {}));
+  if (i === 3 && await S.confirmed("确认重新加载配置", "Surge 将重新加载当前配置文件。")) return S.run("配置重载结果", () => S.post("/v1/profiles/reload", {}));
 }
 
 async function featuresMenu() {
+  const items = [
+    "MITM 状态 / 开关",
+    "HTTP Capture 状态 / 开关",
+    "Rewrite 状态 / 开关",
+    "Scripting 状态 / 开关",
+    "HTTP Capture 保存会话列表",
+    "HTTP Capture 捕获过滤器",
+    "查看某个会话的请求记录",
+    "返回"
+  ];
+  const i = await S.menu("功能开关与 HTTP Capture", "MITM / Capture / Rewrite / Scripting 均使用 Surge 官方功能接口。Capture 还可读取保存的会话与请求。", items);
+  if (i === null || i === 7) return;
   const featureMap = [
     ["MITM", "/v1/features/mitm"],
     ["HTTP Capture", "/v1/features/capture"],
     ["Rewrite", "/v1/features/rewrite"],
     ["Scripting", "/v1/features/scripting"]
   ];
-  const i = await S.menu("功能开关", "显示官方 API 可查询的功能状态。更改前二次确认。", featureMap.map(x => x[0] + " 状态 / 开关").concat(["返回"]));
-  if (i === null || i >= featureMap.length) return;
-  const [name, path] = featureMap[i];
-  const current = await S.get(path);
-  const enabled = !!current.enabled;
-  if (await S.confirm("确认修改 " + name, "当前：" + (enabled ? "开启" : "关闭") + "\n将切换为：" + (!enabled ? "开启" : "关闭") + "。")) {
-    return S.run(name + " 操作结果", () => S.post(path, {enabled:!enabled}));
+  if (i < 4) {
+    const [name, path] = featureMap[i];
+    const current = await S.get(path);
+    const enabled = !!current.enabled;
+    if (await S.confirmed("确认修改 " + name, "当前：" + (enabled ? "开启" : "关闭") + "\n将切换为：" + (!enabled ? "开启" : "关闭") + "。")) {
+      return S.run(name + " 操作结果", () => S.post(path, {enabled:!enabled}));
+    }
+    return;
+  }
+  if (i === 4) return S.run("HTTP Capture 保存会话", () => S.get("/v1/capture/sessions?include_size=true"));
+  if (i === 5) return S.run("HTTP Capture 过滤器", () => S.get("/v1/capture/filters"));
+  if (i === 6) {
+    const d = await S.get("/v1/capture/sessions");
+    const sessions = d.sessions || [];
+    if (!sessions.length) return S.show("HTTP Capture 会话", "没有已保存的会话。请先开启 HTTP Capture 并产生请求。");
+    const names = sessions.map(x => x.name + " · " + (x.requestCount || 0) + " 条请求" + (x.active ? " · 进行中" : ""));
+    const n = await S.menu("选择 Capture 会话", "选择要读取请求记录的会话。", names);
+    if (n !== null) {
+      const name = sessions[n].name;
+      return S.run("Capture 会话请求：" + name, () => S.get("/v1/capture/sessions/requests?name=" + encodeURIComponent(name) + "&offset=0&limit=100"));
+    }
   }
 }
 
@@ -310,7 +336,7 @@ async function scriptsMenu() {
     if (!cron.length) return S.show("Cron 脚本", "没有识别到 cron 类型脚本。可先查看完整脚本列表确认返回字段。");
     const names = cron.map(x => x.name || x.script_name);
     const n = await S.menu("选择 Cron 脚本", "立即执行会触发脚本中的任务。", names);
-    if (n !== null && await S.confirm("确认执行脚本", "立即运行 " + names[n] + "？")) return S.run("Cron 脚本执行结果", () => S.post("/v1/scripting/cron/evaluate", {script_name:names[n]}));
+    if (n !== null && await S.confirmed("确认执行脚本", "立即运行 " + names[n] + "？")) return S.run("Cron 脚本执行结果", () => S.post("/v1/scripting/cron/evaluate", {script_name:names[n]}));
   }
 }
 
@@ -351,7 +377,7 @@ async function settingsMenu() {
     const v = await S.input("更新机场授权", "只保存到本机 Keychain。", [{name:"Authorization",secure:true}]);
     if (v && v[0]) { airportToken = v[0]; Keychain.set(KEY_AIRPORT, airportToken); }
   }
-  if (i === 4 && await S.confirm("确认清除授权", "将删除本机保存的 Surge X-Key 和机场 Authorization。")) {
+  if (i === 4 && await S.confirmed("确认清除授权", "将删除本机保存的 Surge X-Key 和机场 Authorization。")) {
     [KEY_API, KEY_AIRPORT].forEach(k => { if (Keychain.contains(k)) Keychain.remove(k); });
     apiKey = ""; airportToken = "";
   }
