@@ -38,7 +38,7 @@ function pair(left, right) {
   a.textColor = new Color(K.white);
   a.lineLimit = 1;
   a.minimumScaleFactor = 0.55;
-  row.addSpacer(8);
+  row.addSpacer(); // 弹性占位，强制把右列推到组件最右侧
   const b = row.addText(String(right || ""));
   b.font = Font.mediumSystemFont(7);
   b.textColor = new Color(K.blue);
