@@ -41,22 +41,60 @@ function traffic(s){const m=s.metrics||{};const by={};for(const x of (m.surge_po
 function txt(w,text,size,color,bold){const t=w.addText(String(text??"—"));t.font=bold?Font.boldSystemFont(size):Font.systemFont(size);t.textColor=color||C.text;t.lineLimit=2;return t;}
 function section(w,title,items){txt(w,title,11,C.blue,true);for(const x of items)txt(w,x,10,C.text,false);}
 async function buildWidget(){
- let s=null,err="";try{s=await snapshot();}catch(e){err=String(e);}if(!s)s=readJSON(KEY_LAST,null);
- const w=new ListWidget();w.backgroundColor=C.bg;w.setPadding(12,13,12,13);w.url=URLScheme.forRunningScript();
- const head=w.addText("SURGE RADAR  ·  "+(s?"ONLINE":"OFFLINE"));head.font=Font.boldSystemFont(14);head.textColor=s?C.green:C.red;w.addSpacer(5);
- if(!s){txt(w,err||"请打开脚本设置 API",11,C.orange,false);w.refreshAfterDate=new Date(Date.now()+300000);return w;}
- const v=traffic(s),mode={rule:"规则分流",proxy:"全局代理",direct:"全局直连"}[s.outbound?.mode]||"状态未知";
- txt(w,mode+"  ·  策略组 "+s.groups.length,11,C.muted,true);w.addSpacer(4);
- section(w,"实时流量",["↓ "+fmtBytes(v.down)+"    ↑ "+fmtBytes(v.up),"↓ "+fmtSpeed(s.speed?.in)+"    ↑ "+fmtSpeed(s.speed?.out)]);
- w.addSpacer(3);section(w,"运行状态",["内存 "+fmtBytes(v.memory)+"   活跃请求 "+(v.active??"—"),"运行 "+fmtDuration(v.uptime)+"   DNS 缓存 "+(v.dns??"—")]);
- w.addSpacer(3);section(w,"策略选择",s.selections.slice(0,3).map(x=>x.group+"  ·  "+x.policy));if(!s.selections.length)txt(w,"策略组选择暂不可读",10,C.muted,false);
- w.addSpacer(3);section(w,"节点流量排行（引擎累计）",v.ranking.slice(0,3).map(x=>x.name+"  ↓ "+fmtBytes(x.down)+"  ↑ "+fmtBytes(x.up)));if(!v.ranking.length)txt(w,"当前版本未返回策略流量指标",9,C.muted,false);
+ let s=null,err="";
+ try{s=await snapshot();}catch(e){err=String(e);}
+ if(!s)s=readJSON(KEY_LAST,null);
+ const w=new ListWidget();
+ w.backgroundColor=new Color("#0D1420");
+ w.setPadding(11,11,10,11);
+ w.url=URLScheme.forRunningScript();
+ const card=(parent,bg)=>{const x=parent.addStack();x.backgroundColor=new Color(bg);x.cornerRadius=10;x.setPadding(7,8,7,8);return x;};
+ const label=(parent,str,size,color,bold=false)=>{const t=parent.addText(String(str??"—"));t.font=bold?Font.boldSystemFont(size):Font.systemFont(size);t.textColor=new Color(color);t.lineLimit=1;return t;};
+ const metricCard=(parent,caption,value,accent)=>{const c=card(parent,"#182536");c.layoutVertically();label(c,caption,9,"#A9B8CA");c.addSpacer(3);label(c,value,15,accent,true);return c;};
+ const twoCol=(parent,left,right)=>{const row=parent.addStack();row.layoutHorizontally();row.spacing=7;const a=row.addStack();a.layoutVertically();a.size=new Size(0,0);left(a);row.addSpacer(0);const b=row.addStack();b.layoutVertically();b.size=new Size(0,0);right(b);};
+ const header=w.addStack();header.layoutHorizontally();header.centerAlignContent();
+ label(header,"◉",15,"#62B5FF",true);header.addSpacer(5);
+ label(header,"LOON-STYLE  /  SURGE RADAR",11,"#F1F5FA",true);header.addSpacer();
+ label(header,s?"● ONLINE":"● OFFLINE",9,s?"#39D98A":"#FF7373",true);
+ w.addSpacer(8);
+ if(!s){label(w,err||"请打开脚本设置 Surge API",10,"#FFB454");w.refreshAfterDate=new Date(Date.now()+300000);return w;}
+ const v=traffic(s);
+ const mode={rule:"规则分流",proxy:"全局代理",direct:"全局直连"}[s.outbound?.mode]||"状态未知";
+ const row=w.addStack();row.layoutHorizontally();row.spacing=6;
+ metricCard(row,"↓ DOWNLOAD",fmtBytes(v.down),"#65B7FF");
+ metricCard(row,"↑ UPLOAD",fmtBytes(v.up),"#FFB454");
+ metricCard(row,"MEMORY",fmtBytes(v.memory),"#B69CFF");
+ w.addSpacer(6);
+ const live=card(w,"#182536");live.layoutHorizontally();live.centerAlignContent();
+ label(live,"实时",9,"#9FB0C4",true);live.addSpacer(7);
+ label(live,"↓ "+fmtSpeed(s.speed?.in),10,"#65B7FF",true);live.addSpacer();
+ label(live,"↑ "+fmtSpeed(s.speed?.out),10,"#FFB454",true);
+ w.addSpacer(6);
+ const columns=w.addStack();columns.layoutHorizontally();columns.spacing=7;
+ const left=columns.addStack();left.layoutVertically();left.spacing=4;
+ const right=columns.addStack();right.layoutVertically();right.spacing=4;
+ const section=(parent,title)=>{label(parent,title,9,"#72B8FF",true);};
+ section(left,"运行状态");
+ label(left,"模式  "+mode,9,"#E8EEF6");
+ label(left,"运行  "+fmtDuration(v.uptime),9,"#B9C6D5");
+ label(left,"活跃请求  "+(v.active??"—")+"   DNS "+(v.dns??"—"),9,"#B9C6D5");
+ left.addSpacer(3);section(left,"策略选择");
+ for(const x of s.selections.slice(0,3))label(left,x.group+"  ›  "+x.policy,9,"#E8EEF6");
+ if(!s.selections.length)label(left,"暂未读取到策略",9,"#8D9CAF");
+ section(right,"节点流量排行");
+ for(const x of v.ranking.slice(0,3))label(right,x.name+"  ↓"+fmtBytes(x.down),9,"#E8EEF6");
+ if(!v.ranking.length)label(right,"当前版本未提供策略流量",9,"#8D9CAF");
+ right.addSpacer(3);section(right,"请求监控");
  const rec=extractList(s.recent,["requests","items"]),act=extractList(s.active,["requests","items"]),last=rec[0]||{};
- w.addSpacer(3);section(w,"请求监控",["活跃连接 "+act.length+"   最近请求 "+(last.id??last.sessionId??"—"),String(last.host||last.URL||last.url||"暂无最近请求").slice(0,48)]);
- if(err)txt(w,"部分 API 暂不可用",9,C.orange,false);
- txt(w,"更新 "+new Date(s.at).toLocaleTimeString()+"  ·  点击打开完整面板",8,C.muted,false);
- w.refreshAfterDate=new Date(Date.now()+300000);return w;
+ label(right,"活动连接  "+act.length,9,"#B9C6D5");
+ label(right,String(last.host||last.URL||last.url||"暂无最近请求").slice(0,30),9,"#B9C6D5");
+ w.addSpacer(5);
+ const footer=w.addStack();footer.layoutHorizontally();label(footer,"SURGE 6.x  ·  "+new Date(s.at).toLocaleTimeString(),8,"#75869B");footer.addSpacer();label(footer,"点击打开控制中心  ↗",8,"#75869B");
+ if(err)label(w,"部分接口不可用："+err.slice(0,65),8,"#FFB454");
+ w.refreshAfterDate=new Date(Date.now()+300000);
+ return w;
 }
+
 async function msg(title,message){const a=new Alert();a.title=title;a.message=String(message).slice(0,3500);a.addAction("好");await a.present();}
 async function ask(title,message,placeholder,secure,initial){const a=new Alert();a.title=title;a.message=message;if(secure)a.addSecureTextField(placeholder,initial||"");else a.addTextField(placeholder,initial||"");a.addAction("保存");a.addCancelAction("取消");return (await a.presentAlert())===0?a.textFieldValue(0):null;}
 async function confirm(title,message){const a=new Alert();a.title=title;a.message=message;a.addDestructiveAction("继续");a.addCancelAction("取消");return (await a.presentAlert())===0;}
