@@ -489,11 +489,11 @@ async function teldRequest(url, body) {
     for (let attempt = 0; attempt < 2; attempt++) {
         try {
             const res = await new Promise((resolve, reject) => {
-                $httpClient.post({ url: url, headers: headers, body: body }, (error, response, data) => {
-                    if (error) return reject(error);
-                    resolve({ statusCode: response && response.status, body: data == null ? "" : data });
-                });
+            $httpClient.post({ url: url, headers: headers, body: body }, (error, response, data) => {
+                if (error) return reject(error);
+                resolve({ statusCode: response && response.status, body: data == null ? "" : data });
             });
+        });
             if (res.statusCode < 200 || res.statusCode >= 300) throw new Error("HTTP " + res.statusCode);
             let json;
             try { json = JSON.parse(res.body || ""); } catch (e) { throw new Error("返回内容无法解析"); }
