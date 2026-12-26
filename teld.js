@@ -1,8 +1,3 @@
-console.log("[特来电诊断] JS 已开始执行");
-if (typeof $cronexp !== "undefined") {
-    console.log("[特来电诊断] 检测到 Cron：" + $cronexp);
-}
-
 // 特来电 Surge 6.x 适配版；签到与加密协议逻辑保留，上游更新时自动适配运行接口。
 const TELD_NAME = "特来电";
 const TELD_STORE = "teld_qx_auth_v1";
@@ -681,8 +676,7 @@ async function teldTask() {
 if (typeof $request !== "undefined" && $request) {
     try { teldCapture(); } catch (e) { teldLog("CK 保存失败：" + teldError(e)); }
     $done({});
-} else if (typeof $cronexp !== "undefined" || typeof $trigger !== "undefined") {
-    teldLog("签到任务触发" + (typeof $cronexp !== "undefined" ? "：" + $cronexp : "（手动运行）"));
+} else if (typeof $task !== "undefined" && $task) {
     teldTask().catch(err => {
         const msg = teldError(err);
         teldLog("任务失败：" + msg);
