@@ -1,3 +1,8 @@
+console.log("[特来电诊断] JS 已开始执行");
+if (typeof $cronexp !== "undefined") {
+    console.log("[特来电诊断] 检测到 Cron：" + $cronexp);
+}
+
 // 特来电 Surge 6.x 适配版；签到与加密协议逻辑保留，上游更新时自动适配运行接口。
 const TELD_NAME = "特来电";
 const TELD_STORE = "teld_qx_auth_v1";
