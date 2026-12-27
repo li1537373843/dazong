@@ -676,8 +676,12 @@ async function teldTask() {
 if (typeof $request !== "undefined" && $request) {
     try { teldCapture(); } catch (e) { teldLog("CK 保存失败：" + teldError(e)); }
     $done({});
-} else if (typeof $cronexp !== "undefined") {
-    teldLog("Cron 已触发：" + String($cronexp));
+} else if (typeof $cronexp !== "undefined" || typeof $trigger !== "undefined") {
+    if (typeof $cronexp !== "undefined") {
+        teldLog("Cron 已触发：" + String($cronexp));
+    } else {
+        teldLog("手动触发：" + String($trigger));
+    }
     teldTask().catch(err => {
         const msg = teldError(err);
         teldLog("任务失败：" + msg);
