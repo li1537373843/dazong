@@ -676,14 +676,7 @@ async function teldTask() {
 if (typeof $request !== "undefined" && $request) {
     try { teldCapture(); } catch (e) { teldLog("CK 保存失败：" + teldError(e)); }
     $done({});
-} else if (typeof $cronexp !== "undefined" || typeof $trigger !== "undefined" || (typeof $script !== "undefined" && $script && $script.type === "cron")) {
-    if (typeof $cronexp !== "undefined") {
-        teldLog("Cron 定时触发：" + String($cronexp));
-    } else if (typeof $trigger !== "undefined") {
-        teldLog("手动触发：" + String($trigger));
-    } else {
-        teldLog("Cron 脚本已启动（HTTP API/手动评估）");
-    }
+} else if (typeof $task !== "undefined" && $task) {
     teldTask().catch(err => {
         const msg = teldError(err);
         teldLog("任务失败：" + msg);
@@ -694,6 +687,5 @@ if (typeof $request !== "undefined" && $request) {
         }
     }).then(() => $done(), () => $done());
 } else if (typeof $done === "function") {
-    teldLog("未识别的触发环境，脚本结束");
     $done({});
 }
