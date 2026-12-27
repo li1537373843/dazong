@@ -1,7 +1,7 @@
 #!name = 特来电签到
 #!desc = 特来电小程序每日自动签到、CK 自动捕获与刷新；仅签到已在小程序中主动选择并开始的奖品
 #!author = ZenmoFeiShi / Surge adaptation
-#!update = 2026-12-25
+#!update = 2026-12-27
 
 [Script]
 # 自动捕获请求 Cookie 中的登录凭证
