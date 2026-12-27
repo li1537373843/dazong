@@ -676,11 +676,13 @@ async function teldTask() {
 if (typeof $request !== "undefined" && $request) {
     try { teldCapture(); } catch (e) { teldLog("CK 保存失败：" + teldError(e)); }
     $done({});
-} else if (typeof $cronexp !== "undefined" || typeof $trigger !== "undefined") {
+} else if (typeof $cronexp !== "undefined" || typeof $trigger !== "undefined" || (typeof $script !== "undefined" && $script && $script.type === "cron")) {
     if (typeof $cronexp !== "undefined") {
-        teldLog("Cron 已触发：" + String($cronexp));
-    } else {
+        teldLog("Cron 定时触发：" + String($cronexp));
+    } else if (typeof $trigger !== "undefined") {
         teldLog("手动触发：" + String($trigger));
+    } else {
+        teldLog("Cron 脚本已启动（HTTP API/手动评估）");
     }
     teldTask().catch(err => {
         const msg = teldError(err);
