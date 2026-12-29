@@ -1,0 +1,68 @@
+name: Sync Meituan Surge module
+
+on:
+  schedule:
+    - cron: "17 */6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch and convert upstream MT.snippet
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import re, urllib.request, pathlib
+          url = "https://raw.githubusercontent.com/ZenmoFeiShi/Qx/refs/heads/main/MT.snippet"
+          src = urllib.request.urlopen(url, timeout=30).read().decode("utf-8")
+          lines = []
+          scripts = []
+          hostnames = []
+          for raw in src.splitlines():
+              s = raw.strip()
+              if not s or s.startswith("#!"):
+                  continue
+              m = re.match(r"host,\s*(\S+),\s*reject$", s, re.I)
+              if m:
+                  host = m.group(1)
+                  if "*" in host:
+                      lines.append(f"DOMAIN-WILDCARD,{host},REJECT")
+                  else:
+                      lines.append(f"DOMAIN,{host},REJECT")
+                  continue
+              m = re.match(r"ip6?-cidr,\s*(\S+),\s*reject$", s, re.I)
+              if m:
+                  typ = "IP-CIDR6" if s.lower().startswith("ip6-cidr") else "IP-CIDR"
+                  lines.append(f"{typ},{m.group(1)},REJECT,no-resolve")
+                  continue
+              m = re.match(r"(.+?)\s+url\s+reject$", s, re.I)
+              if m:
+                  lines.append("URL-REGEX," + m.group(1).replace("\\\\", "\\") + ",REJECT")
+                  continue
+              m = re.match(r"(.+?)\s+url\s+script-response-body\s+(\S+)$", s, re.I)
+              if m:
+                  pattern = m.group(1).replace("\\\\", "\\")
+                  scripts.append((pattern, m.group(2)))
+                  continue
+              if s.lower().startswith("hostname"):
+                  hostnames = [x.strip() for x in s.split("=",1)[1].split(",") if x.strip()]
+          out = ["#!name = 美团净化", "#!desc = ZenmoFeiShi 上游自动同步版｜广告与页面净化", "#!author = ChatGPT / ZenmoFeiShi", "#!tag = 美团,净化", "", "[Rule]"]
+          out += lines
+          out += ["", "[Script]"]
+          names = ["首页净化","信息流净化","个人中心净化","搜索默认词净化","搜索热词净化","AI推荐净化","购物车净化","启动页净化"]
+          for i,(pattern,script) in enumerate(scripts):
+              out.append(f"美团{names[i] if i < len(names) else '脚本'+str(i+1)} = type=http-response,pattern={pattern},requires-body=true,max-size=1048576,script-path={script}")
+          out += ["", "[MITM]", "hostname = %APPEND% " + ", ".join(hostnames), ""]
+          pathlib.Path("Meituan.sgmodule").write_text("\n".join(out), encoding="utf-8")
+          PY
+      - name: Commit if changed
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add Meituan.sgmodule
+          git diff --cached --quiet || (git commit -m "Sync Meituan Surge module from upstream" && git push)
