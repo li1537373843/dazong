@@ -1,9 +1,7 @@
 #!name = 美团净化
 #!desc = ZenmoFeiShi 上游自动同步版｜广告与页面净化
-#!author = ChatGPT / 上游 ZenmoFeiShi
+#!author = ChatGPT / ZenmoFeiShi
 #!tag = 美团,净化
-
-# 上游规则由 GitHub Actions 定时同步；脚本始终引用上游 MT.js
 
 [Rule]
 DOMAIN,shark-mt.meituan.com,REJECT
@@ -12,7 +10,6 @@ DOMAIN,shark-dp.meituan.com,REJECT
 DOMAIN,shark-ps.meituan.com,REJECT
 DOMAIN,shark-wm.sankuai.com,REJECT
 DOMAIN,shark.dianping.com,REJECT
-DOMAIN-WILDCARD,mquic-*.meituan.com,REJECT
 DOMAIN,httpdnsmultiapi.meituan.com,REJECT
 DOMAIN,httpdnsmultiapivip.meituan.com,REJECT
 DOMAIN,httpdns.meituan.com,REJECT
